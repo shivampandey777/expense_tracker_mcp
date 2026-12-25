@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to Expense Tracker MCP are documented here.
+
+## [1.0.0] - 2026-12-25
+
+First public release.
+
+### Added
+- Monthly category budgets: `set_budget` (upsert per category/month) and `get_budget_status` (limit, spent, remaining, `over_budget`; compared only in the budget's currency).
+- Monthly recurring expenses: `add_recurring_expense` (day 1–28), `list_recurring_expenses`, `delete_recurring_expense`, and idempotent `run_due_recurring_expenses` (current or past months; future months rejected; later days in the current month deferred).
+- README onboarding for connecting the live remote MCP server in Claude web, desktop, and mobile, including example prompts and known free-tier limits.
+- Issue templates for bug reports and feature requests; this changelog.
+
+### Changed
+- `export_expenses` accepts a `category` filter and sanitizes CSV cells that begin with spreadsheet formula characters (`=`, `+`, `-`, `@`, tab, CR).
+- Version bumped to `1.0.0`.
+
+### Security and operations (Phase 3, included in 1.0.0)
+- Forced Postgres row-level security under non-owner `expense_app` role via transaction-local `SET LOCAL ROLE` + `app.user_id` (`migration 0003_rls_hardening`).
+- Per-IP HTTP rate limit, per-user tool rate limit, per-user expense quota, and export row cap.
+- `export_expenses` and `delete_all_my_data` (explicit `DELETE ALL` confirmation).
+- JSON structured logs with token/OAuth/GitHub/JWT redaction; production error masking.
+- CI gates for `pip-audit` and `gitleaks` v3 secret scanning; `docs/SECURITY.md` with key-rotation procedures and security checklist.
+
+## [0.4.0] - 2026-12-25
+
+- Hardening and privacy phase; see Phase 3 notes above.
+
+## [0.3.2] - 2026-12-25
+
+- Neon pooled/direct URL compatibility (`channel_binding` stripped for asyncpg, `sslmode` translated for SQLAlchemy) and `.env` + optional `.env.local` precedence.
+
+## [0.3.1] - 2026-12-25
+
+- New users default to INR (Rs) via `DEFAULT_CURRENCY=INR`; per-user currency switching (for example USD) via `set_preferences`.
+
+## [0.3.0] - 2026-12-25
+
+- Expense MVP: preferences, add/list/update/delete, spending summary, cursor pagination, idempotency, exact ISO 4217 minor-unit money rules, and cross-user isolation.
+
+## [0.2.0] - 2026-12-25
+
+- Deployable OAuth skeleton: FastMCP `GitHubProvider`, encrypted Postgres OAuth store, loopback dev OAuth provider, `whoami`, `/healthz`, Alembic users migration.
+
+## [0.1.0] - 2026-12-25
+
+- Phase 0 research plan, ADR, production folder structure, and repository setup.

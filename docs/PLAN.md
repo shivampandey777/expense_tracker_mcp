@@ -251,6 +251,8 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` â†’ `dev` â†
 
 **Branch:** `feature/phase-4-launch` (split additional feature branches as needed)
 
+**Implementation status (2026-12-25):** Phase 4 implemented: monthly category budgets (`set_budget`, `get_budget_status`), recurring expenses (`add_recurring_expense`, `list_recurring_expenses`, `delete_recurring_expense`, `run_due_recurring_expenses` with idempotent posting), export category filter + CSV formula-injection sanitization, live Claude onboarding README, CHANGELOG, issue templates, release `v1.0.0`. Migration `0004_budgets_recurring` adds RLS-protected budget/recurring tables. GitHub ruleset `main` verified active for deletion/non-fast-forward on `dev`/`main`; its required-checks list is empty and needs `quality` + `secret-scan` added in the UI.
+
 **Deliverables**
 - README onboarding for adding the connector in Claude (web/desktop/mobile) with screenshots or a short demo.
 - Budgets and recurring expenses, CSV/JSON export polish.

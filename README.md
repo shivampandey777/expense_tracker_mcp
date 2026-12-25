@@ -2,7 +2,26 @@
 
 Track personal expenses in natural language from Claude (web, desktop, and mobile) over a remote MCP server, with GitHub OAuth and isolated per-user data.
 
-**Status:** Phase 3 — hardening and privacy implemented: database row-level security via a non-owner role, rate limits and quotas, export and delete-all tools, redacted structured logs, and CI dependency/secret scans. The service is deployed on Render + Neon and connected to Claude via GitHub OAuth.
+**Status:** v1.0.0 — launched. Budgets, recurring expenses, export polish, security hardening, and Claude onboarding are complete. The service is live on Render + Neon and connected to Claude via GitHub OAuth.
+
+## Use the live connector in Claude (web, desktop, mobile)
+
+**Connector URL:** `https://expense-tracker-mcp-r84n.onrender.com/mcp`
+
+1. Open Claude on any surface (claude.ai, Claude Desktop, or the mobile app) → **Customize → Connectors → Add custom connector**.
+2. Paste the Connector URL above and add it. **Claude Free includes one custom connector**, so use this one slot for the expense tracker.
+3. Click **Connect** → approve the consent page → sign in with GitHub (`shivampandey777` or any GitHub user) and authorize.
+4. When the connector shows **Connected**, try these in chat:
+   - "spent 250 on lunch today" → adds an INR expense for today
+   - "show my expenses this week"
+   - "how much did I spend this month?"
+   - "set a 5000 rupee food budget for this month" → then "am I over budget on food?"
+   - "my rent is 15000 on the 5th" → then "apply my recurring expenses"
+   - "export my food expenses as CSV"
+   - "use USD from now on" (and "use INR" to switch back)
+5. If the first message after 15+ minutes has no response, Render Free is waking from sleep (about one minute); retry once.
+
+Each GitHub user gets their own isolated data (row-level security in Postgres). For your own deployment, replace the URL with `https://<your-service>.onrender.com/mcp`; setup is in [deploy/README.md](deploy/README.md).
 
 ## Run locally (no GitHub credentials needed)
 
@@ -62,8 +81,11 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | `get_spending_summary` | Totals by category, day, or month; never sums across currencies |
 | `update_expense` | Partial update; changing currency requires an explicit new amount |
 | `delete_expense` | Permanently delete one expense owned by the caller |
-| `export_expenses` | Export the caller's expenses as JSON or CSV, optionally date-filtered |
+| `export_expenses` | Export the caller's expenses as JSON or CSV, optionally filtered by date and category; CSV cells are formula-injection sanitized |
 | `delete_all_my_data` | Erase all of the caller's expenses and preferences after explicit `DELETE ALL` confirmation |
+| `set_budget`, `get_budget_status` | Monthly per-category limits and limit-vs-spent status (same-currency comparison, over-budget flag) |
+| `add_recurring_expense`, `list_recurring_expenses`, `delete_recurring_expense` | Manage monthly recurring templates (day 1–28) |
+| `run_due_recurring_expenses` | Idempotently post the month's due templates as real expenses |
 
 Every tool derives the caller from the verified token; tool arguments never include a user ID. Access is isolated in application queries **and** enforced in Postgres with forced row-level security under the non-owner `expense_app` role (`SET LOCAL ROLE` + transaction-scoped `app.user_id`). New users default to **INR (Rs)** and UTC; a user can switch their own default currency at any time (for example, `set_preferences(default_currency="USD")`), and `add_expense` accepts an explicit `currency` for one-off entries. The deployment default is configurable with `DEFAULT_CURRENCY=INR`.
 
@@ -75,7 +97,14 @@ Every tool derives the caller from the verified token; tool arguments never incl
 - No email scope, no message/amount content in logs; `delete_all_my_data` clears expenses and preferences.
 - Full controls, key-rotation procedures, checklist, and measured free-tier usage: [Security, Privacy, and Operations](docs/SECURITY.md).
 
-Example natural-language requests once connected: "spent 180 on lunch today", "show my food expenses this week", "how much did I spend this month?", "change that lunch to 200", "delete the cab expense".
+### Known free-tier limits and design boundaries
+
+- **Render Free:** sleeps after 15 minutes idle, wakes in about a minute; 750 instance-hours/month; 0.1 CPU / 512 MB; no persistent disk (all state is in Neon).
+- **Neon Free:** 1 GB storage, 100 CU-hours/month per project, scales to zero after 5 minutes, **6-hour restore window** (no long-term backups).
+- **Recurring expenses are posted on demand**, not by a background scheduler (Render Free has no always-on worker). Ask Claude to "apply my recurring expenses"; templates due later in the current month are deferred, and repeated runs are idempotent.
+- Budgets compare only spending in the budget's currency for that category and month.
+- In-memory rate limits reset on redeploy and apply per process (single Render instance).
+- Claude Free allows one custom connector.
 
 ## Production auth (GitHub OAuth)
 
