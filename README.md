@@ -4,26 +4,56 @@ Track personal expenses in natural language from Claude (web, desktop, and mobil
 
 **Status:** v1.1.0 — launched. Search, monthly trends, canonical categories with subcategories, budgets, recurring expenses, security hardening, and Claude onboarding are complete. The service is live on Render + Neon and connected to Claude via GitHub OAuth.
 
-## Use the live connector in Claude (web, desktop, mobile)
+## Use the live connector in Claude — free (web, desktop, iPhone, Android)
 
-**Connector URL:** `https://expense-tracker-mcp-r84n.onrender.com/mcp`
+Use this expense tracker in Claude **for free**: no paid Claude plan, no credit card, and no server of your own. The server is already deployed on free hosting (Render Free + Neon Free) and uses GitHub sign-in.
 
-1. Open Claude on any surface (claude.ai, Claude Desktop, or the mobile app) → **Customize → Connectors → Add custom connector**.
-2. Paste the Connector URL above and add it. **Claude Free includes one custom connector**, so use this one slot for the expense tracker.
-3. Click **Connect** → approve the consent page → sign in with GitHub (`shivampandey777` or any GitHub user) and authorize.
-4. When the connector shows **Connected**, try these in chat:
-   - "spent 250 on lunch today" → adds an INR expense for today (canonical category `food`)
-   - "spent 300 on petrol yesterday" → `transport` / `fuel`
-   - "show my expenses this week"
-   - "find my coffee expenses" → searches notes, categories, and subcategories
-   - "how much did I spend this month?"
-   - "show my monthly spending trend for the last 6 months"
-   - "what categories can I use?" → lists canonical categories/subcategories
-   - "set a 5000 rupee food budget for this month" → then "am I over budget on food?"
-   - "my rent is 15000 on the 5th" → then "apply my recurring expenses"
-   - "export my food expenses as CSV"
-   - "use USD from now on" (and "use INR" to switch back)
-5. If the first message after 15+ minutes has no response, Render Free is waking from sleep (about one minute); retry once.
+**Connector URL (copy this):**
+
+```text
+https://expense-tracker-mcp-r84n.onrender.com/mcp
+```
+
+> **Free plan limit:** Claude Free includes **one custom connector** — use that slot for the expense tracker. On the free hosting tier, the server sleeps after 15 minutes idle and takes about a minute to wake; if the first message times out, send it once more.
+
+### Step 1 — Add the connector on Claude web or desktop (recommended)
+
+Add it once on claude.ai or Claude Desktop; the connector then syncs to the Claude phone app (Android and iPhone) when you sign in with the same Claude account. Custom-connector setup directly on mobile is still in beta, so web/desktop is the reliable path.
+
+1. Sign in at [claude.ai](https://claude.ai) (or open Claude Desktop) with the **same Claude account** you use on your phone.
+2. Open **Customize → Connectors**, or go directly to <https://claude.ai/customize/connectors>. From a chat you can also click **+** (or type `/`) → **Connectors** → **Manage connectors** → **+** beside Connectors.
+3. Click **Add** → hover **Custom** → select **Web**.
+4. Enter a name such as `Expense Tracker`, paste the **Connector URL** above, and click **Continue**.
+5. Claude detects OAuth automatically. On the Authentication screen choose **Sign in now**. For OAuth client keep **Use Claude's published identity (Recommended)** (or **Register automatically**). Leave **Request headers** empty, then click **Add**.
+6. Click **Connect** / **Install** → approve the consent page → **Sign in with GitHub** (any GitHub account works) → **Authorize**.
+7. When the connector shows **Connected**, you are ready. If Claude asks for tool permissions, choose **Allow** (or "Always allow" for read-only tools you trust).
+8. On **Claude Desktop**, if the connector does not appear automatically, open **Customize → Connectors** there and repeat the same steps with the same URL. In any chat, click **+** → **Connectors** and make sure `Expense Tracker` is toggled on.
+
+### Step 2 — Use it on your Android phone
+
+1. Add and connect the connector once using **Chrome on the phone** (<https://claude.ai/customize/connectors>) or on a computer, following Step 1 with the **same Claude account** you use in the Claude Android app. Mobile custom-connector installation is in beta; if your Android app version shows an option to add a custom connector (**Settings** or **Customize → Connectors → Add custom connector**), you can paste the URL there instead and complete GitHub sign-in in the in-app browser.
+2. Open the **Claude Android app** and sign in to the same account.
+3. Start a new chat, tap the **+** button (or type `/`) → **Connectors** → turn **Expense Tracker** on.
+4. Try: `spent 250 on lunch today`. The first tool call may ask for permission — tap **Allow**.
+5. If `Expense Tracker` is not listed, force-close and reopen the app (or sign out and back in). If the first reply times out, the free server is waking (~1 minute); send the message again.
+
+### Step 3 — Use it on iPhone / iPad (iOS)
+
+Same flow as Android: add and connect on web/desktop first (or use the in-app add option if your beta app shows it), open the Claude iOS app with the same account, then in a chat tap **+** (or type `/`) → **Connectors** → enable **Expense Tracker**.
+
+### Example things to ask Claude
+
+- "spent 250 on lunch today" → adds an INR expense for today (canonical category `food`)
+- "spent 300 on petrol yesterday" → `transport` / `fuel`
+- "show my expenses this week"
+- "find my coffee expenses" → searches notes, categories, and subcategories
+- "how much did I spend this month?"
+- "show my monthly spending trend for the last 6 months"
+- "what categories can I use?" → lists canonical categories/subcategories
+- "set a 5000 rupee food budget for this month" → then "am I over budget on food?"
+- "my rent is 15000 on the 5th" → then "apply my recurring expenses"
+- "export my food expenses as CSV"
+- "use USD from now on" (and "use INR" to switch back)
 
 Each GitHub user gets their own isolated data (row-level security in Postgres). For your own deployment, replace the URL with `https://<your-service>.onrender.com/mcp`; setup is in [deploy/README.md](deploy/README.md).
 
