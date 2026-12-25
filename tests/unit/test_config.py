@@ -98,7 +98,7 @@ def test_database_url_forms_are_derived_correctly() -> None:
     settings = make_settings(port=8765, base_url="http://127.0.0.1:8765/")
     assert settings.base_url == "http://127.0.0.1:8765"
     assert settings.sqlalchemy_database_url == (
-        "postgresql+asyncpg://user:pass@db.example.com/expense?sslmode=require"
+        "postgresql+asyncpg://user:pass@db.example.com/expense?ssl=require"
     )
     assert settings.asyncpg_database_url == DB_URL
 
@@ -137,6 +137,55 @@ def test_default_currency_defaults_to_inr_and_is_configurable() -> None:
     assert make_settings(default_currency="usd").default_currency == "USD"
     with pytest.raises(ValidationError, match="Unknown ISO 4217 currency code"):
         make_settings(default_currency="ZZZ")
+
+
+def test_neon_query_params_are_translated_for_sqlalchemy_and_asyncpg() -> None:
+    settings = make_settings(
+        database_url=(
+            "postgresql://user:pass@ep-test-pooler.aws.neon.tech/neondb"
+            "?sslmode=require&channel_binding=require"
+        )
+    )
+    assert "channel_binding" not in settings.sqlalchemy_database_url
+    assert "channel_binding" not in settings.asyncpg_database_url
+    # SQLAlchemy hands query params to asyncpg.connect() as kwargs: ssl= works.
+    assert "ssl=require" in settings.sqlalchemy_database_url
+    assert "sslmode=" not in settings.sqlalchemy_database_url
+    # Direct asyncpg DSN keeps sslmode (accepted in DSNs).
+    assert "sslmode=require" in settings.asyncpg_database_url
+    assert "ssl=require" not in settings.asyncpg_database_url
+
+    only_channel_binding = make_settings(
+        database_url="postgresql://u@h/db?channel_binding=require"
+    )
+    assert "?" not in only_channel_binding.asyncpg_database_url
+    assert "?" not in only_channel_binding.sqlalchemy_database_url
+
+    explicit_ssl = make_settings(database_url="postgresql://u@h/db?ssl=require")
+    assert "ssl=require" in explicit_ssl.sqlalchemy_database_url
+    assert "ssl=require" in explicit_ssl.asyncpg_database_url
+
+
+def test_env_local_overrides_env_file(tmp_path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "ENVIRONMENT=development\n"
+        "AUTH_MODE=dev\n"
+        "DATABASE_URL=postgresql://first@host-one/db\n"
+        "DEFAULT_CURRENCY=INR\n",
+        encoding="utf-8",
+    )
+    local_file = tmp_path / ".env.local"
+    local_file.write_text(
+        "DATABASE_URL=postgresql://second@host-two/db\nDEFAULT_CURRENCY=USD\n",
+        encoding="utf-8",
+    )
+
+    settings = Settings(_env_file=(env_file, local_file))
+    assert settings.auth_mode == "dev"
+    assert settings.default_currency == "USD"
+    assert "host-two" in settings.asyncpg_database_url
+    assert "host-one" not in settings.asyncpg_database_url
 
 
 def test_secrets_are_masked_in_representations() -> None:
