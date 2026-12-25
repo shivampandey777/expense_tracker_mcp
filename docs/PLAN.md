@@ -214,6 +214,8 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` â†’ `dev` â†
 
 **Branch:** `feature/phase-2-expense-mvp`
 
+**Implementation status (2026-12-25):** expense MVP implemented and verified locally through MCP OAuth E2E tests: preferences, add/list/summary/update/delete, cursor pagination, idempotency, validation, mixed-currency summaries, and cross-user isolation. The manual Claude desktop/mobile pass remains pending because the connector is not deployed yet.
+
 **Deliverables**
 - Schema and migrations for `user_preferences` and `expenses`; repository with mandatory `user_id` scope.
 - Tools: preferences, add/list/update/delete, spending summary, pagination, idempotency, validation limits.

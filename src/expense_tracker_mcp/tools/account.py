@@ -1,11 +1,15 @@
-"""Thin MCP tool layer for account tools."""
+"""Thin MCP tools for account identity and user preferences."""
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastmcp import FastMCP
+from pydantic import Field
 
 from ..auth.identity import get_current_identity
-from ..services.account import AccountInfo, AccountService
+from ..services.account import AccountInfo, AccountService, ProfileOut
+from .common import tool_errors
 
 
 def register_account_tools(
@@ -22,4 +26,52 @@ def register_account_tools(
         access token. Creates the user's local account row on first call.
         """
         identity = get_current_identity(provider=provider)
-        return await account_service.whoami(identity)
+        with tool_errors():
+            return await account_service.whoami(identity)
+
+    @mcp.tool
+    async def get_profile() -> ProfileOut:
+        """Return the signed-in user's default currency and timezone.
+
+        Use this when you need to know which currency or timezone the user prefers.
+        A null default_currency means the user has not chosen one yet.
+        """
+        identity = get_current_identity(provider=provider)
+        with tool_errors():
+            return await account_service.get_profile(identity)
+
+    @mcp.tool
+    async def set_preferences(
+        default_currency: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Three-letter ISO 4217 currency code, e.g. INR, USD, EUR. "
+                    "Omit to keep the current default."
+                )
+            ),
+        ] = None,
+        timezone: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "IANA timezone name, e.g. Asia/Kolkata, Europe/London. "
+                    "Used to resolve 'today' when a date is omitted. Omit to keep "
+                    "the current timezone."
+                )
+            ),
+        ] = None,
+    ) -> ProfileOut:
+        """Save the signed-in user's default currency and/or timezone.
+
+        Call this when the user tells you their currency or timezone, or when
+        add_expense reports that no default currency is set. Fields left out are
+        unchanged; provide at least one field. This affects only the signed-in user.
+        """
+        identity = get_current_identity(provider=provider)
+        with tool_errors():
+            return await account_service.set_preferences(
+                identity,
+                default_currency=default_currency,
+                timezone=timezone,
+            )

@@ -101,10 +101,11 @@ async def test_tool_schema_exposes_no_user_id_argument(
 ) -> None:
     async with Client(dev_server.mcp_url, auth=oauth_tokens.access_token) as client:
         tools = await client.list_tools()
-    assert [tool.name for tool in tools] == ["whoami"]
-    schema = tools[0].input_schema
-    assert schema.get("properties", {}) == {}
-    assert "user_id" not in str(schema)
+    whoami = next(tool for tool in tools if tool.name == "whoami")
+    assert whoami.input_schema.get("properties", {}) == {}
+    for tool in tools:
+        properties = tool.input_schema.get("properties", {})
+        assert "user_id" not in properties, tool.name
 
 
 async def test_invalid_bearer_token_is_rejected(dev_server: LiveServer) -> None:

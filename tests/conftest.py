@@ -11,7 +11,7 @@ import secrets
 import socket
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,11 @@ import pytest
 import uvicorn
 from alembic import command
 from alembic.config import Config
+from sqlalchemy.ext.asyncio import (
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from expense_tracker_mcp.app import create_http_app
 from expense_tracker_mcp.config import Settings
@@ -86,7 +91,7 @@ def _migrated_test_database() -> Iterator[None]:
 async def _truncate_tables() -> None:
     connection = await asyncpg.connect(to_asyncpg_url(TEST_DATABASE_URL))
     try:
-        await connection.execute("TRUNCATE TABLE users")
+        await connection.execute("TRUNCATE TABLE users CASCADE")
         kv_table = await connection.fetchval(
             "SELECT to_regclass('public.oauth_kv_store') IS NOT NULL"
         )
@@ -100,6 +105,18 @@ async def _truncate_tables() -> None:
 def _clean_database(_migrated_test_database: None) -> Iterator[None]:
     asyncio.run(_truncate_tables())
     yield
+
+
+@pytest.fixture
+async def db_session_factory(
+    test_database_url: str,
+) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    engine = create_async_engine(to_sqlalchemy_url(test_database_url))
+    factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+    try:
+        yield factory
+    finally:
+        await engine.dispose()
 
 
 @dataclass(frozen=True)

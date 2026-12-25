@@ -135,12 +135,109 @@ def run_oauth_flow(base_url: str) -> str:
 
 async def call_mcp(mcp_url: str, access_token: str) -> None:
     async with Client(mcp_url, auth=access_token) as client:
+
+        async def call(name: str, arguments: dict[str, object] | None = None) -> dict:
+            result = await client.call_tool(name, arguments or {}, raise_on_error=False)
+            if result.is_error:
+                raise SystemExit(f"{name} failed: {result.content}")
+            if result.structured_content is None:
+                raise SystemExit(f"{name} returned no structured content")
+            return dict(result.structured_content)
+
         tools = await client.list_tools()
         print("7. tools/list:", [tool.name for tool in tools])
-        result = await client.call_tool("whoami", {})
-        if result.is_error:
-            raise SystemExit(f"whoami failed: {result.content}")
-        print("8. whoami:", json.dumps(result.structured_content, indent=2))
+        whoami = await call("whoami")
+        print("8. whoami:", json.dumps(whoami, indent=2))
+
+        profile = await call(
+            "set_preferences",
+            {
+                "default_currency": "INR",
+                "timezone": "Asia/Kolkata",
+            },
+        )
+        print("9. set_preferences:", profile)
+
+        category = f"smoke-{secrets.token_hex(3)}"
+        first = await call(
+            "add_expense",
+            {
+                "amount": 180,
+                "category": category,
+                "note": "smoke test lunch",
+            },
+        )
+        request_id = secrets.token_hex(16)
+        request_id = (
+            f"{request_id[:8]}-{request_id[8:12]}-{request_id[12:16]}-"
+            f"{request_id[16:20]}-{request_id[20:32]}"
+        )
+        second_args = {
+            "amount": 50.5,
+            "category": category,
+            "note": "smoke test cab",
+            "client_request_id": request_id,
+        }
+        second = await call("add_expense", second_args)
+        replay = await call("add_expense", second_args)
+        if replay["id"] != second["id"]:
+            raise SystemExit("Idempotent replay created a duplicate")
+        print(
+            f"10. add_expense: {first['amount']} {first['currency']} "
+            f"{first['category']} + {second['amount']} {second['currency']} "
+            "(idempotent replay OK)"
+        )
+
+        listing = await call("list_expenses", {"category": category})
+        if len(listing["items"]) != 2:
+            raise SystemExit(f"Expected 2 expenses, got {listing}")
+        print(
+            "11. list_expenses:",
+            len(listing["items"]),
+            "items;",
+            "next_cursor:",
+            listing["next_cursor"],
+        )
+
+        summary = await call("get_spending_summary", {"group_by": "category"})
+        matching = [b for b in summary["buckets"] if b["key"] == category]
+        if matching != [
+            {
+                "key": category,
+                "currency": "INR",
+                "total": "230.50",
+                "count": 2,
+            }
+        ]:
+            raise SystemExit(f"Unexpected summary bucket: {summary}")
+        print("12. get_spending_summary bucket:", matching[0])
+        print("    totals_by_currency:", summary["totals_by_currency"])
+
+        updated = await call(
+            "update_expense",
+            {
+                "expense_id": first["id"],
+                "amount": 200.5,
+                "note": "",
+            },
+        )
+        if updated["amount"] != "200.50" or updated["note"] is not None:
+            raise SystemExit(f"Update failed: {updated}")
+        print(
+            "13. update_expense:",
+            updated["amount"],
+            updated["currency"],
+            "note cleared",
+        )
+
+        for expense in (first, second):
+            deleted = await call("delete_expense", {"expense_id": expense["id"]})
+            if not deleted.get("deleted"):
+                raise SystemExit(f"Delete failed: {deleted}")
+        after = await call("list_expenses", {"category": category})
+        if after["items"]:
+            raise SystemExit(f"Cleanup failed: {after}")
+        print("14. delete_expense: both smoke expenses removed")
 
 
 def main() -> None:
