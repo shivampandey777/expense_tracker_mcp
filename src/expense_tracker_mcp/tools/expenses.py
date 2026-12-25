@@ -5,23 +5,25 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from pydantic import Field
 
-from ..auth.identity import get_current_identity
 from ..services.expenses import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    DeleteAllOut,
     DeleteExpenseOut,
     ExpenseListOut,
     ExpenseOut,
     ExpenseService,
+    ExportExpensesOut,
+    ExportFormat,
     GroupBy,
     SpendingSummaryOut,
 )
-from .common import tool_errors
+from .common import ToolGuards, tool_errors
 
 
 def register_expense_tools(
@@ -29,6 +31,7 @@ def register_expense_tools(
     *,
     expense_service: ExpenseService,
     provider: str,
+    guards: ToolGuards,
 ) -> None:
     @mcp.tool
     async def add_expense(
@@ -91,7 +94,7 @@ def register_expense_tools(
         If currency is omitted, uses the user's default currency (INR initially;
         the user can switch it with set_preferences, e.g. to USD).
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await expense_service.add_expense(
                 identity,
@@ -142,7 +145,7 @@ def register_expense_tools(
         Returns items and next_cursor; pass next_cursor back to fetch the next
         page. Dates are inclusive. Never combines users' data.
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await expense_service.list_expenses(
                 identity,
@@ -185,7 +188,7 @@ def register_expense_tools(
         first day of that month. Results are grouped per currency and are never
         summed across currencies; use totals_by_currency for overall totals.
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await expense_service.get_spending_summary(
                 identity,
@@ -241,7 +244,7 @@ def register_expense_tools(
         Only provided fields change. Confirm the correction with the user before
         calling. If the expense does not exist for this user, returns not found.
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await expense_service.update_expense(
                 identity,
@@ -265,6 +268,58 @@ def register_expense_tools(
         Always confirm which expense the user wants deleted before calling. The
         deletion cannot be undone.
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await expense_service.delete_expense(identity, expense_id=expense_id)
+
+    @mcp.tool
+    async def export_expenses(
+        format: Annotated[
+            ExportFormat,
+            Field(description="Export format: 'json' (default) or 'csv'."),
+        ] = "json",
+        from_date: Annotated[
+            date | None,
+            Field(description="Optional inclusive start date, YYYY-MM-DD."),
+        ] = None,
+        to_date: Annotated[
+            date | None,
+            Field(description="Optional inclusive end date, YYYY-MM-DD."),
+        ] = None,
+    ) -> ExportExpensesOut:
+        """Export the signed-in user's own expenses as JSON or CSV text.
+
+        Use when the user asks to download, back up, or export their expenses.
+        Optionally limit by inclusive dates. Returns the file content as text,
+        the count, and a suggested filename. Never includes other users' data.
+        """
+        identity = await guards.resolve_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.export_expenses(
+                identity,
+                format=format,
+                from_date=from_date,
+                to_date=to_date,
+            )
+
+    @mcp.tool
+    async def delete_all_my_data(
+        confirm: Annotated[
+            Literal["DELETE ALL"],
+            Field(
+                description=(
+                    "Must be exactly 'DELETE ALL'. Before calling, repeat what "
+                    "will be deleted and get explicit confirmation from the user."
+                )
+            ),
+        ],
+    ) -> DeleteAllOut:
+        """Permanently delete ALL of the signed-in user's expenses and preferences.
+
+        This cannot be undone. Always confirm with the user first and pass
+        confirm='DELETE ALL'. The account row remains so the user can start
+        fresh; their default preferences reset to the deployment default (INR).
+        """
+        identity = await guards.resolve_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.delete_all_my_data(identity)

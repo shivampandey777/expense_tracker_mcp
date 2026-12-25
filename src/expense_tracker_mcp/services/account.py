@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..auth.identity import UserIdentity
+from ..db.rls import enforce_user_scope
 from ..domain.dates import normalize_timezone
 from ..domain.errors import ValidationError
 from ..domain.money import normalize_currency
@@ -41,6 +42,7 @@ class AccountService:
     async def whoami(self, identity: UserIdentity) -> AccountInfo:
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
             return AccountInfo(
                 user_id=str(user.id),
                 provider=user.provider,
@@ -50,6 +52,7 @@ class AccountService:
     async def get_profile(self, identity: UserIdentity) -> ProfileOut:
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
             preferences = await get_preferences(session, user.id)
             if preferences is None:
                 return ProfileOut(
@@ -79,6 +82,7 @@ class AccountService:
 
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
             existing = await get_preferences(session, user.id)
             final_currency = (
                 currency

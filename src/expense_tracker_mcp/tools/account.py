@@ -7,9 +7,8 @@ from typing import Annotated
 from fastmcp import FastMCP
 from pydantic import Field
 
-from ..auth.identity import get_current_identity
 from ..services.account import AccountInfo, AccountService, ProfileOut
-from .common import tool_errors
+from .common import ToolGuards, tool_errors
 
 
 def register_account_tools(
@@ -17,6 +16,7 @@ def register_account_tools(
     *,
     account_service: AccountService,
     provider: str,
+    guards: ToolGuards,
 ) -> None:
     @mcp.tool
     async def whoami() -> AccountInfo:
@@ -25,7 +25,7 @@ def register_account_tools(
         Takes no arguments: the caller is identified only from the verified OAuth
         access token. Creates the user's local account row on first call.
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await account_service.whoami(identity)
 
@@ -37,7 +37,7 @@ def register_account_tools(
         New users start with the deployment default currency (INR) and UTC, and can
         change either with set_preferences.
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await account_service.get_profile(identity)
 
@@ -70,7 +70,7 @@ def register_account_tools(
         are unchanged; provide at least one field. This affects only the signed-in
         user.
         """
-        identity = get_current_identity(provider=provider)
+        identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
             return await account_service.set_preferences(
                 identity,

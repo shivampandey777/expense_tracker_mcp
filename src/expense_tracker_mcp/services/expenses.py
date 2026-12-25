@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -12,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..auth.identity import UserIdentity
 from ..db.models import Expense
+from ..db.rls import enforce_user_scope
 from ..domain.dates import (
     MAX_SUMMARY_RANGE_DAYS,
     month_start,
@@ -32,15 +36,18 @@ from ..domain.money import format_minor, normalize_currency, parse_amount_to_min
 from ..repositories.expenses import (
     aggregate_by_category,
     aggregate_by_period,
+    count_expenses,
     create_expense,
+    delete_all_expenses,
     delete_expense,
     get_expense,
     list_expenses,
 )
-from ..repositories.preferences import get_preferences
+from ..repositories.preferences import delete_preferences, get_preferences
 from ..repositories.users import get_or_create_user
 
 GroupBy = Literal["category", "day", "month"]
+ExportFormat = Literal["json", "csv"]
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 50
 
@@ -90,15 +97,33 @@ class DeleteExpenseOut(BaseModel):
     expense_id: str
 
 
+class ExportExpensesOut(BaseModel):
+    format: ExportFormat
+    count: int
+    filename: str
+    content: str
+
+
+class DeleteAllOut(BaseModel):
+    deleted_expenses: int
+    deleted_profile: bool
+
+
 class ExpenseService:
     def __init__(
         self,
         session_factory: async_sessionmaker[AsyncSession],
         *,
         default_currency: str = "INR",
+        max_expenses_per_user: int = 10000,
+        max_export_rows: int = 5000,
     ) -> None:
         self._session_factory = session_factory
         self._default_currency = normalize_currency(default_currency)
+        if max_expenses_per_user < 1 or max_export_rows < 1:
+            raise ValueError("Quota limits must be positive")
+        self._max_expenses_per_user = max_expenses_per_user
+        self._max_export_rows = max_export_rows
 
     async def add_expense(
         self,
@@ -116,6 +141,13 @@ class ExpenseService:
 
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
+            if await count_expenses(session, user.id) >= self._max_expenses_per_user:
+                raise ValidationError(
+                    "Expense limit reached for this account "
+                    f"({self._max_expenses_per_user} expenses). Delete old expenses "
+                    "or export and clear your data before adding more."
+                )
             preferences = await get_preferences(session, user.id)
             profile_currency = (
                 preferences.default_currency
@@ -164,6 +196,7 @@ class ExpenseService:
 
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
             rows = await list_expenses(
                 session,
                 user.id,
@@ -198,6 +231,7 @@ class ExpenseService:
 
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
             preferences = await get_preferences(session, user.id)
             timezone = preferences.timezone if preferences is not None else "UTC"
             today = today_in_timezone(timezone)
@@ -304,6 +338,7 @@ class ExpenseService:
 
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
             expense = await get_expense(session, user.id, expense_id)
             if expense is None:
                 raise NotFoundError("Expense not found")
@@ -346,7 +381,90 @@ class ExpenseService:
     ) -> DeleteExpenseOut:
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
             deleted = await delete_expense(session, user.id, expense_id)
             if not deleted:
                 raise NotFoundError("Expense not found")
             return DeleteExpenseOut(deleted=True, expense_id=str(expense_id))
+
+    async def export_expenses(
+        self,
+        identity: UserIdentity,
+        *,
+        format: ExportFormat = "json",
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> ExportExpensesOut:
+        if format not in ("json", "csv"):
+            raise ValidationError("format must be 'json' or 'csv'")
+        if from_date is not None and to_date is not None:
+            validate_date_range(from_date, to_date)
+
+        async with self._session_factory() as session, session.begin():
+            user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
+            rows = await list_expenses(
+                session,
+                user.id,
+                from_date=from_date,
+                to_date=to_date,
+                category=None,
+                limit=self._max_export_rows + 1,
+                cursor=None,
+            )
+            if len(rows) > self._max_export_rows:
+                raise ValidationError(
+                    f"Export supports up to {self._max_export_rows} expenses; "
+                    "narrow the date range and try again"
+                )
+
+            records = [
+                {
+                    "id": str(expense.id),
+                    "amount": format_minor(expense.amount_minor, expense.currency),
+                    "currency": expense.currency,
+                    "category": expense.category,
+                    "note": expense.note,
+                    "occurred_on": expense.occurred_on.isoformat(),
+                    "created_at": expense.created_at.isoformat(),
+                }
+                for expense in rows
+            ]
+
+        if format == "json":
+            content = json.dumps(records, indent=2)
+        else:
+            buffer = io.StringIO()
+            writer = csv.DictWriter(
+                buffer,
+                fieldnames=[
+                    "id",
+                    "amount",
+                    "currency",
+                    "category",
+                    "note",
+                    "occurred_on",
+                    "created_at",
+                ],
+            )
+            writer.writeheader()
+            writer.writerows(records)
+            content = buffer.getvalue()
+
+        return ExportExpensesOut(
+            format=format,
+            count=len(records),
+            filename=f"expenses.{format}",
+            content=content,
+        )
+
+    async def delete_all_my_data(self, identity: UserIdentity) -> DeleteAllOut:
+        async with self._session_factory() as session, session.begin():
+            user = await get_or_create_user(session, identity)
+            await enforce_user_scope(session, user.id)
+            deleted_expenses = await delete_all_expenses(session, user.id)
+            deleted_profile = await delete_preferences(session, user.id)
+            return DeleteAllOut(
+                deleted_expenses=deleted_expenses,
+                deleted_profile=deleted_profile,
+            )

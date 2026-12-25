@@ -120,6 +120,19 @@ async def delete_expense(
     return result.scalar_one_or_none() is not None
 
 
+async def count_expenses(session: AsyncSession, user_id: uuid.UUID) -> int:
+    statement = (
+        select(func.count()).select_from(Expense).where(Expense.user_id == user_id)
+    )
+    return int(await session.scalar(statement) or 0)
+
+
+async def delete_all_expenses(session: AsyncSession, user_id: uuid.UUID) -> int:
+    statement = delete(Expense).where(Expense.user_id == user_id).returning(Expense.id)
+    result = await session.execute(statement)
+    return len(result.scalars().all())
+
+
 async def aggregate_by_category(
     session: AsyncSession,
     user_id: uuid.UUID,

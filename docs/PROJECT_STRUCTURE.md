@@ -12,6 +12,7 @@ expense_tracker_mcp/
 ├── docs/
 │   ├── PLAN.md                     # Research, architecture, phases, test plan, risks
 │   ├── PROJECT_STRUCTURE.md        # This file
+│   ├── SECURITY.md                 # RLS, limits, privacy, key rotation, checklist
 │   └── adr/0001-free-stack.md      # Why Render + Neon + FastMCP + GitHub OAuth
 ├── scripts/
 │   └── local_smoke.py              # Full local OAuth + MCP smoke test
@@ -48,17 +49,19 @@ expense_tracker_mcp/
 │   │   └── expenses.py             # add/list/summary/update/delete tools
 │   ├── observability/
 │   │   ├── __init__.py
-│   │   └── logging.py              # Logging config + access-log query redaction
+│   │   ├── logging.py              # JSON logs + token/query redaction
+│   │   └── rate_limit.py           # Fixed-window IP middleware + per-user limiter
 │   └── db/
 │       ├── __init__.py
 │       ├── engine.py               # Async engine/session factory
-│       ├── models.py               # SQLAlchemy Base + User
+│       ├── rls.py                  # SET LOCAL ROLE + app.user_id transaction scope
+│       ├── models.py               # SQLAlchemy Base + User/Preference/Expense
 │       └── migrations/             # Alembic env, script template, versions
 ├── tests/
 │   ├── unit/                       # Settings, identity, money, dates, cursors, log redaction
-│   ├── integration/                # Real Postgres: users, prefs, expenses, aggregates, OAuth store, migrations
+│   ├── integration/                # Real Postgres: users, prefs, expenses, aggregates, RLS, OAuth store, migrations
 │   ├── auth/                       # Live OAuth flow (dev), GitHubProvider wiring, guards
-│   ├── protocol/                   # MCP expense lifecycle, schemas, validation, pagination, isolation
+│   ├── protocol/                   # MCP lifecycle, schemas, validation, pagination, isolation, export/delete-all, limits
 │   └── e2e/                        # Scripted staging checks; manual Claude E2E (Phase 3+)
 ├── alembic.ini                     # Alembic config (DATABASE_URL via Settings)
 ├── .env.example                    # Variable names and generation hints only
