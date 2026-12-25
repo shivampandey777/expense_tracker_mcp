@@ -39,6 +39,8 @@ Local mode uses a **loopback-only OAuth provider** that runs the real discovery 
 
 If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the same `--base-url` to the smoke script.
 
+**Env layering:** settings load `.env` first, then optional `.env.local` (later values win; both files are gitignored). When this repo is linked with `neon init`, `.env` holds the Neon variables; keep local Postgres/dev overrides (`AUTH_MODE=dev`, loopback `BASE_URL`/`PORT`, local `DATABASE_URL`) in `.env.local` so local runs do not touch the Neon project.
+
 ### Endpoints in local mode
 
 | Endpoint | Purpose |
