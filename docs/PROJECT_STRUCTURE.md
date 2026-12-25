@@ -28,22 +28,24 @@ expense_tracker_mcp/
 │   │   └── provider.py             # GitHubProvider + PostgreSQLStore/Fernet wiring
 │   ├── domain/                     # Pure rules, zero I/O
 │   │   ├── __init__.py
-│   │   ├── money.py                # Minor units, ISO 4217 precision (Phase 2)
-│   │   ├── models.py               # Expense, preferences, summary dataclasses (Phase 2)
-│   │   └── errors.py               # Domain errors mapped to tool errors (Phase 2)
+│   │   ├── dates.py                # IANA timezone, date bounds, range checks
+│   │   ├── errors.py               # Domain errors mapped to safe tool errors
+│   │   ├── models.py               # ExpenseDraft, cursor codec, category/note rules
+│   │   └── money.py                # ISO 4217 minor units, exact parse/format
 │   ├── repositories/               # All SQL; every method takes user_id
 │   │   ├── __init__.py
 │   │   ├── users.py                # Race-safe get_or_create by (provider, subject)
-│   │   ├── expenses.py             # User-scoped CRUD + aggregates (Phase 2)
-│   │   └── preferences.py          # User-scoped settings (Phase 2)
+│   │   ├── expenses.py             # User-scoped CRUD, keyset list, aggregates
+│   │   └── preferences.py          # User-scoped settings upsert/read
 │   ├── services/                   # Use cases; no MCP or HTTP details
 │   │   ├── __init__.py
-│   │   ├── account.py              # Provision user + AccountInfo
-│   │   └── expenses.py             # Add/list/update/delete/summarize (Phase 2)
+│   │   ├── account.py              # whoami, get/set profile
+│   │   └── expenses.py             # Add/list/summary/update/delete + output models
 │   ├── tools/                      # Thin MCP boundary: typed args → service
 │   │   ├── __init__.py
-│   │   ├── account.py              # whoami (identity from token only)
-│   │   └── expenses.py             # add/list/update/delete/summary (Phase 2)
+│   │   ├── common.py               # DomainError → ToolError translation
+│   │   ├── account.py              # whoami, get_profile, set_preferences
+│   │   └── expenses.py             # add/list/summary/update/delete tools
 │   ├── observability/
 │   │   ├── __init__.py
 │   │   └── logging.py              # Logging config + access-log query redaction
@@ -53,11 +55,11 @@ expense_tracker_mcp/
 │       ├── models.py               # SQLAlchemy Base + User
 │       └── migrations/             # Alembic env, script template, versions
 ├── tests/
-│   ├── unit/                       # Settings, identity, logging redaction
-│   ├── integration/                # Real Postgres: user provisioning, encrypted OAuth store
+│   ├── unit/                       # Settings, identity, money, dates, cursors, log redaction
+│   ├── integration/                # Real Postgres: users, prefs, expenses, aggregates, OAuth store, migrations
 │   ├── auth/                       # Live OAuth flow (dev), GitHubProvider wiring, guards
-│   ├── protocol/                   # MCP tools/list, schemas, errors (Phase 2+)
-│   └── e2e/                        # Scripted staging checks; manual Claude E2E (Phase 2+)
+│   ├── protocol/                   # MCP expense lifecycle, schemas, validation, pagination, isolation
+│   └── e2e/                        # Scripted staging checks; manual Claude E2E (Phase 3+)
 ├── alembic.ini                     # Alembic config (DATABASE_URL via Settings)
 ├── .env.example                    # Variable names and generation hints only
 ├── .gitignore

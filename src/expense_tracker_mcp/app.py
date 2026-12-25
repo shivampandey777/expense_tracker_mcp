@@ -18,7 +18,9 @@ from .auth import build_auth_provider
 from .config import Settings
 from .db.engine import create_database_engine, create_session_factory
 from .services.account import AccountService
+from .services.expenses import ExpenseService
 from .tools.account import register_account_tools
+from .tools.expenses import register_expense_tools
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,11 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
     register_account_tools(
         mcp,
         account_service=AccountService(session_factory),
+        provider=settings.auth_provider_name,
+    )
+    register_expense_tools(
+        mcp,
+        expense_service=ExpenseService(session_factory),
         provider=settings.auth_provider_name,
     )
 

@@ -1,6 +1,6 @@
 [project]
 name = "expense-tracker-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Natural-language expense tracker MCP server with per-user GitHub OAuth and isolated Postgres data"
 readme = "README.md"
 authors = [
@@ -13,6 +13,7 @@ dependencies = [
     "cryptography>=43",
     "fastmcp>=4.2,<5",
     "py-key-value-aio[postgresql]>=0.5.0",
+    "py-moneyed>=3.0",
     "pydantic-settings>=2.0",
     "sqlalchemy[asyncio]>=2.0",
     "uvicorn>=0.58.0",
