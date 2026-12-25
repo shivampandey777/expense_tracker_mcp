@@ -8,6 +8,7 @@ import pytest
 from expense_tracker_mcp.domain.dates import (
     month_start,
     normalize_timezone,
+    shift_month,
     today_in_timezone,
     validate_date_range,
     validate_occurred_on,
@@ -26,9 +27,13 @@ from expense_tracker_mcp.domain.models import (
     ("raw", "expected"),
     [
         ("  Food  ", "food"),
-        ("EATING   Out", "eating out"),
+        ("EATING   Out", "food"),
         ("Bills", "bills"),
         ("other", "other"),
+        ("Food & Dining", "food"),
+        ("Transportation", "transport"),
+        ("utilities", "bills"),
+        ("Misc", "other"),
     ],
 )
 def test_normalize_category(raw: str, expected: str) -> None:
@@ -41,9 +46,10 @@ def test_normalize_category_rejects_blank(raw: str) -> None:
         normalize_category(raw)
 
 
-def test_normalize_category_rejects_too_long() -> None:
-    with pytest.raises(ValidationError, match="at most 64"):
-        normalize_category("x" * 65)
+@pytest.mark.parametrize("raw", ["x" * 65, "groceries", "rent", "unknown-category"])
+def test_normalize_category_rejects_unknown_values(raw: str) -> None:
+    with pytest.raises(ValidationError, match="Unknown category"):
+        normalize_category(raw)
 
 
 def test_normalize_note() -> None:
@@ -95,6 +101,16 @@ def test_normalize_timezone_rejects_invalid_names(name: str) -> None:
 def test_month_start() -> None:
     assert month_start(date(2026, 12, 25)) == date(2026, 12, 1)
     assert month_start(date(2026, 2, 28)) == date(2026, 2, 1)
+
+
+def test_shift_month_handles_year_boundaries_and_bounds() -> None:
+    assert shift_month(date(2026, 1, 1), -1) == date(2025, 12, 1)
+    assert shift_month(date(2026, 12, 1), 1) == date(2027, 1, 1)
+    assert shift_month(date(2026, 3, 1), -14) == date(2025, 1, 1)
+    with pytest.raises(ValidationError, match="between 2000-01 and 2100-12"):
+        shift_month(date(2000, 1, 1), -1)
+    with pytest.raises(ValidationError, match="between 2000-01 and 2100-12"):
+        shift_month(date(2100, 12, 1), 1)
 
 
 def test_today_in_timezone_is_a_date() -> None:

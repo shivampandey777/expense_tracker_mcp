@@ -158,15 +158,22 @@ async def call_mcp(mcp_url: str, access_token: str) -> None:
         )
         print("9. set_preferences:", profile)
 
-        category = f"smoke-{secrets.token_hex(3)}"
+        catalog = await call("get_categories")
+        if not any(entry["category"] == "food" for entry in catalog["categories"]):
+            raise SystemExit(f"Missing food category in catalog: {catalog}")
+        category = "food"
+        token = secrets.token_hex(3)
         first = await call(
             "add_expense",
             {
                 "amount": 180,
-                "category": category,
-                "note": "smoke test lunch",
+                "category": "Food & Dining",
+                "subcategory": "Restaurant",
+                "note": f"smoke test lunch {token}",
             },
         )
+        if first["category"] != "food" or first["subcategory"] != "restaurants":
+            raise SystemExit(f"Category alias normalization failed: {first}")
         request_id = secrets.token_hex(16)
         request_id = (
             f"{request_id[:8]}-{request_id[8:12]}-{request_id[12:16]}-"
@@ -175,7 +182,8 @@ async def call_mcp(mcp_url: str, access_token: str) -> None:
         second_args = {
             "amount": 50.5,
             "category": category,
-            "note": "smoke test cab",
+            "subcategory": "Delivery",
+            "note": f"smoke test delivery {token}",
             "client_request_id": request_id,
         }
         second = await call("add_expense", second_args)
@@ -213,6 +221,37 @@ async def call_mcp(mcp_url: str, access_token: str) -> None:
         print("12. get_spending_summary bucket:", matching[0])
         print("    totals_by_currency:", summary["totals_by_currency"])
 
+        sub_summary = await call(
+            "get_spending_summary", {"group_by": "subcategory", "category": category}
+        )
+        sub_buckets = {
+            (b["key"], b["currency"], b["total"], b["count"])
+            for b in sub_summary["buckets"]
+        }
+        if sub_buckets != {
+            ("food / restaurants", "INR", "180.00", 1),
+            ("food / food delivery", "INR", "50.50", 1),
+        }:
+            raise SystemExit(f"Unexpected subcategory buckets: {sub_summary}")
+        print("    subcategory buckets:", sorted(sub_buckets))
+
+        found = await call("search_expenses", {"query": token})
+        if {item["id"] for item in found["items"]} != {first["id"], second["id"]}:
+            raise SystemExit(f"Search failed: {found}")
+        print("    search_expenses: both smoke expenses found by note token")
+
+        trends = await call("get_monthly_trends", {"months": 2, "category": category})
+        if not trends["buckets"] or trends["totals_by_currency"].get("INR") is None:
+            raise SystemExit(f"Unexpected monthly trends: {trends}")
+        print(
+            "    get_monthly_trends:",
+            trends["from_month"],
+            "->",
+            trends["to_month"],
+            "totals:",
+            trends["totals_by_currency"],
+        )
+
         updated = await call(
             "update_expense",
             {
@@ -221,7 +260,11 @@ async def call_mcp(mcp_url: str, access_token: str) -> None:
                 "note": "",
             },
         )
-        if updated["amount"] != "200.50" or updated["note"] is not None:
+        if (
+            updated["amount"] != "200.50"
+            or updated["note"] is not None
+            or updated["subcategory"] != "restaurants"
+        ):
             raise SystemExit(f"Update failed: {updated}")
         print(
             "13. update_expense:",
@@ -234,7 +277,7 @@ async def call_mcp(mcp_url: str, access_token: str) -> None:
             deleted = await call("delete_expense", {"expense_id": expense["id"]})
             if not deleted.get("deleted"):
                 raise SystemExit(f"Delete failed: {deleted}")
-        after = await call("list_expenses", {"category": category})
+        after = await call("search_expenses", {"query": token})
         if after["items"]:
             raise SystemExit(f"Cleanup failed: {after}")
         print("14. delete_expense: both smoke expenses removed")

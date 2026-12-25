@@ -24,6 +24,7 @@ from .services.expenses import ExpenseService
 from .services.recurring import RecurringService
 from .tools.account import register_account_tools
 from .tools.budgets import register_budget_tools
+from .tools.categories import register_category_tools
 from .tools.common import ToolGuards
 from .tools.expenses import register_expense_tools
 from .tools.recurring import register_recurring_tools
@@ -55,6 +56,11 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
         mask_error_details=settings.environment == "production",
     )
 
+    register_category_tools(
+        mcp,
+        provider=settings.auth_provider_name,
+        guards=guards,
+    )
     register_account_tools(
         mcp,
         account_service=AccountService(

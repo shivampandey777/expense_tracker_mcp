@@ -2,6 +2,23 @@
 
 All notable changes to Expense Tracker MCP are documented here.
 
+## [1.1.0] - 2026-12-25
+
+### Added
+- Canonical category and subcategory taxonomy (`domain/categories.py`): `food`, `transport`, `bills`, `shopping`, `health`, `entertainment`, `education`, `travel`, `subscriptions`, `personal`, `other`, each with a fixed subcategory list. Common aliases (`Food & Dining`, `Transportation`, `utilities`, `Petrol`, `Wifi`, `OTT`, …) are normalized automatically; unknown categories/subcategories are rejected with the valid choices.
+- `get_categories` tool returning the taxonomy so assistants can pick valid values before writing.
+- `search_expenses` tool: case-insensitive literal substring search over notes, categories, and subcategories, with date/category/subcategory filters and cursor pagination.
+- `get_monthly_trends` tool: 1–24 month window ending in the current month (user timezone), zero-filled per month and currency, optionally filtered by category/subcategory.
+- `subcategory` on expenses (`migration 0005_expense_subcategory`, nullable + composite index), on recurring templates, and in add/list/summary/update/export tools.
+- `get_spending_summary` accepts `group_by="subcategory"` (keys like `food / groceries`, unset subcategories grouped as `unspecified`) and optional `category`/`subcategory` filters.
+- JSON/CSV exports include a `subcategory` column and accept a `subcategory` filter.
+
+### Changed
+- Category validation is now closed over the canonical taxonomy; free-form category strings are no longer accepted for new writes or updates. Existing expenses created before 1.1.0 keep their stored category text unchanged.
+- `update_expense` validates a subcategory against the expense's category; changing category clears the old subcategory unless a new one is supplied, and an empty string clears the subcategory.
+- Recurring templates accept and return `subcategory`, and posted expenses inherit it.
+- Version bumped to `1.1.0`; 195 tests passing (unit, integration, RLS, auth, protocol).
+
 ## [1.0.0] - 2026-12-25
 
 First public release.

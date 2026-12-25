@@ -99,6 +99,13 @@ class Expense(Base):
             "category",
             "occurred_on",
         ),
+        Index(
+            "ix_expenses_user_category_subcategory_occurred",
+            "user_id",
+            "category",
+            "subcategory",
+            "occurred_on",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -112,6 +119,7 @@ class Expense(Base):
     amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     category: Mapped[str] = mapped_column(String(64), nullable=False)
+    subcategory: Mapped[str | None] = mapped_column(String(64), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     occurred_on: Mapped[date] = mapped_column(Date, nullable=False)
     client_request_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -192,6 +200,7 @@ class RecurringExpense(Base):
     amount_minor: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     category: Mapped[str] = mapped_column(String(64), nullable=False)
+    subcategory: Mapped[str | None] = mapped_column(String(64), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     day_of_month: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     last_run_month: Mapped[date | None] = mapped_column(Date, nullable=True)

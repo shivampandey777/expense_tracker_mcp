@@ -9,6 +9,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 
+from .categories import normalize_category as normalize_category
+from .categories import normalize_subcategory as normalize_subcategory
 from .errors import ValidationError
 
 CATEGORY_MAX_LENGTH = 64
@@ -31,24 +33,13 @@ class ExpenseDraft:
     note: str | None
     occurred_on: date
     client_request_id: uuid.UUID | None
+    subcategory: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ExpenseCursor:
     occurred_on: date
     expense_id: uuid.UUID
-
-
-def normalize_category(raw: str) -> str:
-    """Canonical category key: trimmed, lowercase, single-spaced."""
-    category = " ".join(raw.strip().lower().split())
-    if not category:
-        raise ValidationError("Category must not be empty")
-    if len(category) > CATEGORY_MAX_LENGTH:
-        raise ValidationError(
-            f"Category must be at most {CATEGORY_MAX_LENGTH} characters"
-        )
-    return category
 
 
 def normalize_note(raw: str | None) -> str | None:
