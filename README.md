@@ -2,7 +2,7 @@
 
 Track personal expenses in natural language from Claude (web, desktop, and mobile) over a remote MCP server, with GitHub OAuth and isolated per-user data.
 
-**Status:** Phase 1 — deployable OAuth skeleton implemented and runnable locally. Cloud deployment (Render + Neon + GitHub OAuth App) is pending personal account credentials.
+**Status:** Phase 2 — expense MVP implemented and runnable locally: OAuth, preferences, add/list/summary/update/delete expenses. Cloud deployment (Render + Neon + GitHub OAuth App) and the real Claude connector test are pending personal account credentials.
 
 ## Run locally (no GitHub credentials needed)
 
@@ -35,7 +35,7 @@ Local mode uses a **loopback-only OAuth provider** that runs the real discovery 
    uv run python scripts/local_smoke.py --base-url http://127.0.0.1:8000
    ```
 
-   It checks `/healthz`, receives the `401` OAuth challenge on `/mcp`, discovers metadata, registers a client, completes PKCE authorization and token exchange, lists tools, and calls `whoami`.
+   It checks `/healthz`, receives the `401` OAuth challenge on `/mcp`, discovers metadata, registers a client, completes PKCE authorization and token exchange, lists tools, sets preferences, adds two expenses (including an idempotent replay), lists them, summarizes spending, updates one, deletes both, and verifies cleanup.
 
 If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the same `--base-url` to the smoke script.
 
@@ -49,7 +49,21 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | `/.well-known/oauth-authorization-server` | OAuth authorization server metadata |
 | `/register`, `/authorize`, `/token`, `/revoke` | OAuth 2.1 endpoints (PKCE S256; DCR enabled) |
 
-The only tool in this phase is `whoami`, which resolves the caller from the verified token and provisions one `users` row. Tool arguments never include a user ID.
+### Tools
+
+| Tool | Purpose |
+| --- | --- |
+| `whoami` | Signed-in account details; provisions the user row on first call |
+| `get_profile`, `set_preferences` | Default currency (ISO 4217) and IANA timezone |
+| `add_expense` | Add one expense in major units with optional currency, date, note, and idempotency UUID |
+| `list_expenses` | Filter by inclusive dates/category, newest first, cursor pagination (max 50 per page) |
+| `get_spending_summary` | Totals by category, day, or month; never sums across currencies |
+| `update_expense` | Partial update; changing currency requires an explicit new amount |
+| `delete_expense` | Permanently delete one expense owned by the caller |
+
+Every tool derives the caller from the verified token and scopes every query to that user; tool arguments never include a user ID. The first `add_expense` needs a default currency: call `set_preferences(default_currency="INR")` first (Claude asks the user when it is missing).
+
+Example natural-language requests once connected: "spent 180 on lunch today", "show my food expenses this week", "how much did I spend this month?", "change that lunch to 200", "delete the cab expense".
 
 ## Production auth (GitHub OAuth)
 
