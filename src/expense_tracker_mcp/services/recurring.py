@@ -19,7 +19,12 @@ from ..domain.dates import (
     today_in_timezone,
 )
 from ..domain.errors import NotFoundError, ValidationError
-from ..domain.models import ExpenseDraft, normalize_category, normalize_note
+from ..domain.models import (
+    ExpenseDraft,
+    normalize_category,
+    normalize_note,
+    normalize_subcategory,
+)
 from ..domain.money import format_minor, normalize_currency, parse_amount_to_minor
 from ..repositories.expenses import count_expenses, create_expense
 from ..repositories.preferences import get_preferences
@@ -41,6 +46,7 @@ class RecurringOut(BaseModel):
     amount: str
     currency: str
     category: str
+    subcategory: str | None = None
     note: str | None
     day_of_month: int
     active: bool
@@ -53,6 +59,7 @@ class RecurringOut(BaseModel):
             amount=format_minor(recurring.amount_minor, recurring.currency),
             currency=recurring.currency,
             category=recurring.category,
+            subcategory=recurring.subcategory,
             note=recurring.note,
             day_of_month=recurring.day_of_month,
             active=recurring.active,
@@ -110,10 +117,12 @@ class RecurringService:
         day_of_month: int,
         currency: str | None = None,
         note: str | None = None,
+        subcategory: str | None = None,
     ) -> RecurringOut:
         if day_of_month < 1 or day_of_month > 28:
             raise ValidationError("day_of_month must be between 1 and 28")
         normalized_category = normalize_category(category)
+        normalized_subcategory = normalize_subcategory(normalized_category, subcategory)
         normalized_note = normalize_note(note)
 
         async with self._session_factory() as session, session.begin():
@@ -133,6 +142,7 @@ class RecurringService:
                 amount_minor=amount_minor,
                 currency=effective_currency,
                 category=normalized_category,
+                subcategory=normalized_subcategory,
                 note=normalized_note,
                 day_of_month=day_of_month,
             )
@@ -208,6 +218,7 @@ class RecurringService:
                     amount_minor=template.amount_minor,
                     currency=template.currency,
                     category=template.category,
+                    subcategory=template.subcategory,
                     note=template.note,
                     occurred_on=due_date,
                     client_request_id=request_id,

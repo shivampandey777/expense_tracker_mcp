@@ -30,28 +30,30 @@ expense_tracker_mcp/
 │   │   └── provider.py             # GitHubProvider + PostgreSQLStore/Fernet wiring
 │   ├── domain/                     # Pure rules, zero I/O
 │   │   ├── __init__.py
-│   │   ├── dates.py                # IANA timezone, date bounds, range checks
+│   │   ├── dates.py                # IANA timezone, date bounds, range checks, month shifting
 │   │   ├── errors.py               # Domain errors mapped to safe tool errors
-│   │   ├── models.py               # ExpenseDraft, cursor codec, category/note rules
+│   │   ├── categories.py           # Canonical categories/subcategories, aliases, validators
+│   │   ├── models.py               # ExpenseDraft, cursor codec, note rules, CSV sanitizing
 │   │   └── money.py                # ISO 4217 minor units, exact parse/format
 │   ├── repositories/               # All SQL; every method takes user_id
 │   │   ├── __init__.py
 │   │   ├── users.py                # Race-safe get_or_create by (provider, subject)
-│   │   ├── expenses.py             # User-scoped CRUD, keyset list, aggregates
+│   │   ├── expenses.py             # User-scoped CRUD, keyset list, search, subcategory aggregates
 │   │   ├── preferences.py          # User-scoped settings upsert/read
 │   │   ├── budgets.py              # Monthly category budget upsert + spend sum
 │   │   └── recurring.py            # Monthly template CRUD + last-run marker
 │   ├── services/                   # Use cases; no MCP or HTTP details
 │   │   ├── __init__.py
 │   │   ├── account.py              # whoami, get/set profile
-│   │   ├── expenses.py             # Add/list/summary/update/delete/export/delete-all
+│   │   ├── expenses.py             # Add/list/search/summary/trends/update/delete/export/delete-all
 │   │   ├── budgets.py              # Set budget + budget status
 │   │   └── recurring.py            # Templates + idempotent due posting
 │   ├── tools/                      # Thin MCP boundary: typed args → service
 │   │   ├── __init__.py
 │   │   ├── common.py               # DomainError → ToolError translation
 │   │   ├── account.py              # whoami, get_profile, set_preferences
-│   │   ├── expenses.py             # add/list/summary/update/delete/export/delete-all
+│   │   ├── categories.py           # get_categories taxonomy catalog
+│   │   ├── expenses.py             # add/list/search/summary/trends/update/delete/export/delete-all
 │   │   ├── budgets.py              # set_budget, get_budget_status
 │   │   └── recurring.py            # recurring templates + run-due tool
 │   ├── observability/
@@ -65,7 +67,7 @@ expense_tracker_mcp/
 │       ├── models.py               # SQLAlchemy Base + User/Preference/Expense
 │       └── migrations/             # Alembic env, script template, versions
 ├── tests/
-│   ├── unit/                       # Settings, identity, money, dates, cursors, log redaction
+│   ├── unit/                       # Settings, identity, money, dates, categories, cursors, log redaction
 │   ├── integration/                # Real Postgres: users, prefs, expenses, aggregates, RLS, OAuth store, migrations
 │   ├── auth/                       # Live OAuth flow (dev), GitHubProvider wiring, guards
 │   ├── protocol/                   # MCP lifecycle, schemas, validation, pagination, isolation, export/delete-all, limits

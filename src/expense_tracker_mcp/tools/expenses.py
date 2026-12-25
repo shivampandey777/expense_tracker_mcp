@@ -13,6 +13,8 @@ from pydantic import Field
 from ..services.expenses import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    MAX_SEARCH_QUERY_LENGTH,
+    MAX_TREND_MONTHS,
     DeleteAllOut,
     DeleteExpenseOut,
     ExpenseListOut,
@@ -21,6 +23,7 @@ from ..services.expenses import (
     ExportExpensesOut,
     ExportFormat,
     GroupBy,
+    MonthlyTrendsOut,
     SpendingSummaryOut,
 )
 from .common import ToolGuards, tool_errors
@@ -49,11 +52,24 @@ def register_expense_tools(
             str,
             Field(
                 description=(
-                    "Spending category, e.g. food, transport, bills, shopping, "
-                    "health, entertainment, other. Stored normalized to lowercase."
+                    "Spending category from the canonical taxonomy: food, "
+                    "transport, bills, shopping, health, entertainment, education, "
+                    "travel, subscriptions, personal, or other. Common aliases "
+                    "such as 'Food & Dining' are mapped automatically; call "
+                    "get_categories for the full list."
                 )
             ),
         ],
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional subcategory within the category, e.g. 'groceries' or "
+                    "'restaurants' for food, 'fuel' or 'cab' for transport. Call "
+                    "get_categories for valid values."
+                )
+            ),
+        ] = None,
         currency: Annotated[
             str | None,
             Field(
@@ -100,6 +116,7 @@ def register_expense_tools(
                 identity,
                 amount=amount,
                 category=category,
+                subcategory=subcategory,
                 currency=currency,
                 occurred_on=occurred_on,
                 note=note,
@@ -119,6 +136,14 @@ def register_expense_tools(
         category: Annotated[
             str | None,
             Field(description="Optional category filter, e.g. food."),
+        ] = None,
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional subcategory filter, e.g. groceries. Requires category."
+                )
+            ),
         ] = None,
         limit: Annotated[
             int,
@@ -152,6 +177,81 @@ def register_expense_tools(
                 from_date=from_date,
                 to_date=to_date,
                 category=category,
+                subcategory=subcategory,
+                limit=limit,
+                cursor=cursor,
+            )
+
+    @mcp.tool
+    async def search_expenses(
+        query: Annotated[
+            str,
+            Field(
+                min_length=1,
+                max_length=MAX_SEARCH_QUERY_LENGTH,
+                description=(
+                    "Text to find in notes, categories, or subcategories "
+                    "(case-insensitive substring match), e.g. 'lunch' or 'cab'. "
+                    "Literal % and _ characters are matched as text."
+                ),
+            ),
+        ],
+        from_date: Annotated[
+            date | None,
+            Field(description="Optional inclusive start date, YYYY-MM-DD."),
+        ] = None,
+        to_date: Annotated[
+            date | None,
+            Field(description="Optional inclusive end date, YYYY-MM-DD."),
+        ] = None,
+        category: Annotated[
+            str | None,
+            Field(description="Optional category filter, e.g. food."),
+        ] = None,
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional subcategory filter, e.g. restaurants. Requires category."
+                )
+            ),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(
+                ge=1,
+                le=MAX_PAGE_SIZE,
+                description=(
+                    f"Page size, 1-{MAX_PAGE_SIZE} (default {DEFAULT_PAGE_SIZE})."
+                ),
+            ),
+        ] = DEFAULT_PAGE_SIZE,
+        cursor: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "next_cursor from a previous search_expenses call. Reuse the "
+                    "same filters and query when fetching the next page."
+                )
+            ),
+        ] = None,
+    ) -> ExpenseListOut:
+        """Search the signed-in user's expenses by text, newest first.
+
+        Use for natural-language requests like "find my coffee expenses" or
+        "show expenses mentioning taxi". Matches notes, categories, and
+        subcategories, and can be narrowed by dates and category/subcategory.
+        Returns items and next_cursor for pagination.
+        """
+        identity = await guards.resolve_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.search_expenses(
+                identity,
+                query=query,
+                from_date=from_date,
+                to_date=to_date,
+                category=category,
+                subcategory=subcategory,
                 limit=limit,
                 cursor=cursor,
             )
@@ -175,18 +275,33 @@ def register_expense_tools(
             GroupBy,
             Field(
                 description=(
-                    "Breakdown dimension: 'category' (default), 'day', or 'month'."
+                    "Breakdown dimension: 'category' (default), 'subcategory', "
+                    "'day', or 'month'."
                 )
             ),
         ] = "category",
+        category: Annotated[
+            str | None,
+            Field(description="Optional category filter, e.g. food."),
+        ] = None,
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional subcategory filter, e.g. groceries. Requires category."
+                )
+            ),
+        ] = None,
     ) -> SpendingSummaryOut:
         """Summarize the signed-in user's spending over a date range.
 
         Use for questions like "how much did I spend on food this month?".
         Defaults to the current month through today in the user's timezone; if only
         from_date is given, ends today; if only to_date is given, starts on the
-        first day of that month. Results are grouped per currency and are never
-        summed across currencies; use totals_by_currency for overall totals.
+        first day of that month. group_by='subcategory' returns keys like
+        'food / groceries'. Optional category/subcategory filters narrow the
+        summary. Results are grouped per currency and are never summed across
+        currencies; use totals_by_currency for overall totals.
         """
         identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
@@ -195,6 +310,52 @@ def register_expense_tools(
                 from_date=from_date,
                 to_date=to_date,
                 group_by=group_by,
+                category=category,
+                subcategory=subcategory,
+            )
+
+    @mcp.tool
+    async def get_monthly_trends(
+        months: Annotated[
+            int,
+            Field(
+                ge=1,
+                le=MAX_TREND_MONTHS,
+                description=(
+                    f"Number of recent months to include, 1-{MAX_TREND_MONTHS} "
+                    "(default 6). Ends with the current month in the user's "
+                    "timezone."
+                ),
+            ),
+        ] = 6,
+        category: Annotated[
+            str | None,
+            Field(description="Optional category filter, e.g. food."),
+        ] = None,
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional subcategory filter, e.g. groceries. Requires category."
+                )
+            ),
+        ] = None,
+    ) -> MonthlyTrendsOut:
+        """Show month-by-month spending totals for the signed-in user.
+
+        Use for questions like "how has my spending changed over the last 6
+        months?" or "compare my food spending each month". Returns one bucket per
+        month and currency for every month in the window (zero-filled when the
+        user did not spend), ordered by month then currency, plus overall
+        totals_by_currency. Amounts are never summed across currencies.
+        """
+        identity = await guards.resolve_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.get_monthly_trends(
+                identity,
+                months=months,
+                category=category,
+                subcategory=subcategory,
             )
 
     @mcp.tool
@@ -223,7 +384,22 @@ def register_expense_tools(
         ] = None,
         category: Annotated[
             str | None,
-            Field(description="New category; stored normalized to lowercase."),
+            Field(
+                description=(
+                    "New canonical category, e.g. food. Changing category clears "
+                    "the old subcategory unless subcategory is also provided."
+                )
+            ),
+        ] = None,
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "New subcategory within the expense's category, e.g. groceries. "
+                    "Pass an empty string to clear it; omit the field to leave it "
+                    "unchanged."
+                )
+            ),
         ] = None,
         occurred_on: Annotated[
             date | None,
@@ -252,6 +428,7 @@ def register_expense_tools(
                 amount=amount,
                 currency=currency,
                 category=category,
+                subcategory=subcategory,
                 occurred_on=occurred_on,
                 note=note,
             )
@@ -290,11 +467,20 @@ def register_expense_tools(
             str | None,
             Field(description="Optional category filter, e.g. food."),
         ] = None,
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional subcategory filter, e.g. groceries. Requires category."
+                )
+            ),
+        ] = None,
     ) -> ExportExpensesOut:
         """Export the signed-in user's own expenses as JSON or CSV text.
 
         Use when the user asks to download, back up, or export their expenses.
-        Optionally limit by inclusive dates and/or category. Returns the file
+        Optionally limit by inclusive dates and/or category/subcategory. Each
+        record includes subcategory (null/empty when unset). Returns the file
         content as text, the count, and a suggested filename. CSV cells are
         sanitized against spreadsheet formula injection. Never includes other
         users' data.
@@ -307,6 +493,7 @@ def register_expense_tools(
                 from_date=from_date,
                 to_date=to_date,
                 category=category,
+                subcategory=subcategory,
             )
 
     @mcp.tool

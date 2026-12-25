@@ -2,7 +2,7 @@
 
 Track personal expenses in natural language from Claude (web, desktop, and mobile) over a remote MCP server, with GitHub OAuth and isolated per-user data.
 
-**Status:** v1.0.0 — launched. Budgets, recurring expenses, export polish, security hardening, and Claude onboarding are complete. The service is live on Render + Neon and connected to Claude via GitHub OAuth.
+**Status:** v1.1.0 — launched. Search, monthly trends, canonical categories with subcategories, budgets, recurring expenses, security hardening, and Claude onboarding are complete. The service is live on Render + Neon and connected to Claude via GitHub OAuth.
 
 ## Use the live connector in Claude (web, desktop, mobile)
 
@@ -12,9 +12,13 @@ Track personal expenses in natural language from Claude (web, desktop, and mobil
 2. Paste the Connector URL above and add it. **Claude Free includes one custom connector**, so use this one slot for the expense tracker.
 3. Click **Connect** → approve the consent page → sign in with GitHub (`shivampandey777` or any GitHub user) and authorize.
 4. When the connector shows **Connected**, try these in chat:
-   - "spent 250 on lunch today" → adds an INR expense for today
+   - "spent 250 on lunch today" → adds an INR expense for today (canonical category `food`)
+   - "spent 300 on petrol yesterday" → `transport` / `fuel`
    - "show my expenses this week"
+   - "find my coffee expenses" → searches notes, categories, and subcategories
    - "how much did I spend this month?"
+   - "show my monthly spending trend for the last 6 months"
+   - "what categories can I use?" → lists canonical categories/subcategories
    - "set a 5000 rupee food budget for this month" → then "am I over budget on food?"
    - "my rent is 15000 on the 5th" → then "apply my recurring expenses"
    - "export my food expenses as CSV"
@@ -54,7 +58,7 @@ Local mode uses a **loopback-only OAuth provider** that runs the real discovery 
    uv run python scripts/local_smoke.py --base-url http://127.0.0.1:8000
    ```
 
-   It checks `/healthz`, receives the `401` OAuth challenge on `/mcp`, discovers metadata, registers a client, completes PKCE authorization and token exchange, lists tools, sets preferences, adds two expenses (including an idempotent replay), lists them, summarizes spending, updates one, deletes both, and verifies cleanup.
+   It checks `/healthz`, receives the `401` OAuth challenge on `/mcp`, discovers metadata, registers a client, completes PKCE authorization and token exchange, lists tools, lists the category catalog, sets preferences, adds two expenses with aliases/subcategories (including an idempotent replay), lists and searches them, summarizes spending by category and subcategory, checks monthly trends, updates one, deletes both, and verifies cleanup.
 
 If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the same `--base-url` to the smoke script.
 
@@ -76,16 +80,21 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | --- | --- |
 | `whoami` | Signed-in account details; provisions the user row on first call |
 | `get_profile`, `set_preferences` | Default currency (ISO 4217) and IANA timezone |
-| `add_expense` | Add one expense in major units with optional currency, date, note, and idempotency UUID |
-| `list_expenses` | Filter by inclusive dates/category, newest first, cursor pagination (max 50 per page) |
-| `get_spending_summary` | Totals by category, day, or month; never sums across currencies |
-| `update_expense` | Partial update; changing currency requires an explicit new amount |
+| `get_categories` | Canonical categories and their subcategories |
+| `add_expense` | Add one expense in major units with optional category alias, subcategory, currency, date, note, and idempotency UUID |
+| `list_expenses` | Filter by inclusive dates, category, and subcategory; newest first, cursor pagination (max 50 per page) |
+| `search_expenses` | Case-insensitive text search over notes, categories, and subcategories, with date/category/subcategory filters and cursor pagination |
+| `get_spending_summary` | Totals by category, subcategory, day, or month, optionally filtered by category/subcategory; never sums across currencies |
+| `get_monthly_trends` | Month-by-month totals for the last 1–24 months (zero-filled, per currency), optionally filtered by category/subcategory |
+| `update_expense` | Partial update; changing currency requires an explicit new amount; changing category clears the old subcategory unless a new one is given |
 | `delete_expense` | Permanently delete one expense owned by the caller |
-| `export_expenses` | Export the caller's expenses as JSON or CSV, optionally filtered by date and category; CSV cells are formula-injection sanitized |
+| `export_expenses` | Export the caller's expenses as JSON or CSV, optionally filtered by date, category, and subcategory; CSV cells are formula-injection sanitized |
 | `delete_all_my_data` | Erase all of the caller's expenses and preferences after explicit `DELETE ALL` confirmation |
 | `set_budget`, `get_budget_status` | Monthly per-category limits and limit-vs-spent status (same-currency comparison, over-budget flag) |
-| `add_recurring_expense`, `list_recurring_expenses`, `delete_recurring_expense` | Manage monthly recurring templates (day 1–28) |
+| `add_recurring_expense`, `list_recurring_expenses`, `delete_recurring_expense` | Manage monthly recurring templates (day 1–28) with optional subcategory |
 | `run_due_recurring_expenses` | Idempotently post the month's due templates as real expenses |
+
+**Categories and subcategories:** expenses, budgets, and recurring templates use a fixed canonical taxonomy (`food`, `transport`, `bills`, `shopping`, `health`, `entertainment`, `education`, `travel`, `subscriptions`, `personal`, `other`), each with a known subcategory list (`get_categories` returns it). Common variants such as `Food & Dining` → `food`, `Transportation` → `transport`, `utilities` → `bills`, and `Petrol` → `fuel` are mapped automatically so reports stay consistent; unknown categories or subcategories are rejected with the valid choices. Existing rows created before v1.1.0 keep their stored category text unchanged.
 
 Every tool derives the caller from the verified token; tool arguments never include a user ID. Access is isolated in application queries **and** enforced in Postgres with forced row-level security under the non-owner `expense_app` role (`SET LOCAL ROLE` + transaction-scoped `app.user_id`). New users default to **INR (Rs)** and UTC; a user can switch their own default currency at any time (for example, `set_preferences(default_currency="USD")`), and `add_expense` accepts an explicit `currency` for one-off entries. The deployment default is configurable with `DEFAULT_CURRENCY=INR`.
 

@@ -264,6 +264,23 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` → `dev` �
 - Release is tagged, `main == dev` at the merge commit, and the production connector is live.
 - Known free-tier limits (cold start, storage caps, 6-hour restore window) are stated in the README.
 
+### Phase 5 — Search, trends, and consistent categories
+
+**Branch:** `feature/phase-5-search-trends-categories`
+
+**Implementation status (2026-12-25):** Phase 5 implemented on the feature branch: canonical category/subcategory taxonomy with aliases and strict validation (`domain/categories.py`), `get_categories`, `search_expenses` (escaped literal ILIKE over notes/categories/subcategories with filters and cursor pagination), `get_monthly_trends` (1–24 month zero-filled per-currency buckets in the user's timezone), `group_by="subcategory"` and filters in `get_spending_summary`, `subcategory` on expenses/recurring templates/exports/imports of tool args, and migration `0005_expense_subcategory` (nullable columns + index, RLS unchanged). 195 tests pass. Pending: PR merge to `dev` and `main`, Render deploy of migration `0005_expense_subcategory`, live verification, and tag `v1.1.0`.
+
+**Deliverables**
+- Search expenses by text across notes, categories, and subcategories with date/category/subcategory filters and pagination.
+- Month-by-month spending trends over a recent window with zero-filled months, per-currency totals, and category/subcategory filters.
+- Canonical, well-known categories and subcategories with alias normalization so stored data and reports stay consistent; taxonomy discovery tool.
+
+**Exit criteria**
+- Aliases normalize to canonical values; invalid category/subcategory combinations return clear errors with valid choices.
+- Search escaping treats `%`, `_`, and `\` literally; cross-user isolation holds for search and trends.
+- Monthly trends are zero-filled and never sum across currencies; existing budgets and recurring templates continue to work with canonical categories.
+- Local migration `0005_expense_subcategory`, full test suite, lint, and type checks pass; live deploy verified after merge.
+
 ### 3.1 Branch, merge, and review workflow
 
 ```text

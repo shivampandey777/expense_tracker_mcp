@@ -34,7 +34,13 @@ def register_recurring_tools(
         ],
         category: Annotated[
             str,
-            Field(description="Category, e.g. bills, rent, subscriptions."),
+            Field(
+                description=(
+                    "Canonical category: food, transport, bills, shopping, health, "
+                    "entertainment, education, travel, subscriptions, personal, or "
+                    "other. Call get_categories for subcategories."
+                )
+            ),
         ],
         day_of_month: Annotated[
             int,
@@ -44,6 +50,15 @@ def register_recurring_tools(
                 description="Day of each month to post the expense (1-28).",
             ),
         ],
+        subcategory: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Optional subcategory within the category, e.g. 'rent' for "
+                    "bills or 'streaming' for subscriptions."
+                )
+            ),
+        ] = None,
         currency: Annotated[
             str | None,
             Field(description="ISO 4217 currency; omit for the user's default."),
@@ -66,6 +81,7 @@ def register_recurring_tools(
                 identity,
                 amount=amount,
                 category=category,
+                subcategory=subcategory,
                 day_of_month=day_of_month,
                 currency=currency,
                 note=note,
