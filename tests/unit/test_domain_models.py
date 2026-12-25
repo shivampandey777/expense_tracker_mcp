@@ -114,3 +114,27 @@ def test_date_range_validation() -> None:
     validate_date_range(date(2026, 12, 1), date(2026, 12, 1))
     with pytest.raises(ValidationError, match="on or before"):
         validate_date_range(date(2026, 12, 2), date(2026, 12, 1))
+
+
+def test_parse_and_format_month() -> None:
+    from expense_tracker_mcp.domain.dates import (
+        format_month,
+        next_month_start,
+        parse_month,
+    )
+
+    assert parse_month("2026-12") == date(2026, 12, 1)
+    assert format_month(date(2026, 12, 1)) == "2026-12"
+    assert next_month_start(date(2026, 12, 1)) == date(2027, 1, 1)
+    assert next_month_start(date(2026, 2, 1)) == date(2026, 3, 1)
+    for bad in ("2026-13", "2026-00", "2026-1", "26-12", "abc", "1999-12", "2101-01"):
+        with pytest.raises(ValidationError):
+            parse_month(bad)
+
+
+def test_csv_formula_injection_cells_are_neutralized() -> None:
+    from expense_tracker_mcp.domain.models import sanitize_csv_cell
+
+    assert sanitize_csv_cell("normal") == "normal"
+    for dangerous in ("=1+1", "+cmd", "-2+3", "@SUM", "\tfoo", "\rbar"):
+        assert sanitize_csv_cell(dangerous) == "'" + dangerous

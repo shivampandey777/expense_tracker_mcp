@@ -93,7 +93,7 @@ Save and deploy. The start command runs `alembic upgrade head` first, creating/m
 ## Security operations
 
 - See [docs/SECURITY.md](../docs/SECURITY.md) for the RLS design, rate limits/quotas, privacy behavior, key-rotation procedures (`JWT_SIGNING_KEY`, `OAUTH_STORE_ENCRYPTION_KEY`, GitHub client secret, `DATABASE_URL`), security checklist, and free-tier usage.
-- Enable GitHub branch protection for `dev` and `main` (Settings → Branches) with required checks `CI / quality` and `CI / secret-scan`, no force pushes, and no direct pushes. This is a manual owner-only step.
+- The active GitHub ruleset `main` blocks deletion and force-pushes on `dev` and `main`. Its required-status-checks list is currently empty; add `quality` and `secret-scan` (the job check-run names) in Settings → Rules → Rulesets → `main`. This is a manual owner-only step.
 - CI runs `pip-audit` and `gitleaks` (v3) in addition to lint, format, mypy, and the Postgres-backed test suite.
 
 ## Guardrails

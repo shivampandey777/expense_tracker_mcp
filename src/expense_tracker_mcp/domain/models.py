@@ -13,6 +13,14 @@ from .errors import ValidationError
 
 CATEGORY_MAX_LENGTH = 64
 NOTE_MAX_LENGTH = 500
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def sanitize_csv_cell(value: str) -> str:
+    """Neutralize spreadsheet formula injection in exported CSV cells."""
+    if value.startswith(_CSV_FORMULA_PREFIXES):
+        return "'" + value
+    return value
 
 
 @dataclass(frozen=True, slots=True)

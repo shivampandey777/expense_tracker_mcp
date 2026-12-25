@@ -286,12 +286,18 @@ def register_expense_tools(
             date | None,
             Field(description="Optional inclusive end date, YYYY-MM-DD."),
         ] = None,
+        category: Annotated[
+            str | None,
+            Field(description="Optional category filter, e.g. food."),
+        ] = None,
     ) -> ExportExpensesOut:
         """Export the signed-in user's own expenses as JSON or CSV text.
 
         Use when the user asks to download, back up, or export their expenses.
-        Optionally limit by inclusive dates. Returns the file content as text,
-        the count, and a suggested filename. Never includes other users' data.
+        Optionally limit by inclusive dates and/or category. Returns the file
+        content as text, the count, and a suggested filename. CSV cells are
+        sanitized against spreadsheet formula injection. Never includes other
+        users' data.
         """
         identity = await guards.resolve_identity(provider=provider)
         with tool_errors():
@@ -300,6 +306,7 @@ def register_expense_tools(
                 format=format,
                 from_date=from_date,
                 to_date=to_date,
+                category=category,
             )
 
     @mcp.tool

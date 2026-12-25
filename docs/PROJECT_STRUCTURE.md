@@ -5,7 +5,8 @@ This is the production layout. Phase 0 created the directories and repo-level co
 ```text
 expense_tracker_mcp/
 ├── .github/
-│   ├── workflows/ci.yml            # Lint, format, mypy, pytest with Postgres, lock/build
+│   ├── workflows/ci.yml            # Quality checks, pip-audit, gitleaks secret scan
+│   ├── ISSUE_TEMPLATE/             # Bug report + feature request templates
 │   └── pull_request_template.md    # Test evidence + security + review checklist
 ├── deploy/
 │   └── README.md                   # Render/Neon/GitHub OAuth setup checklist (personal accounts)
@@ -37,16 +38,22 @@ expense_tracker_mcp/
 │   │   ├── __init__.py
 │   │   ├── users.py                # Race-safe get_or_create by (provider, subject)
 │   │   ├── expenses.py             # User-scoped CRUD, keyset list, aggregates
-│   │   └── preferences.py          # User-scoped settings upsert/read
+│   │   ├── preferences.py          # User-scoped settings upsert/read
+│   │   ├── budgets.py              # Monthly category budget upsert + spend sum
+│   │   └── recurring.py            # Monthly template CRUD + last-run marker
 │   ├── services/                   # Use cases; no MCP or HTTP details
 │   │   ├── __init__.py
 │   │   ├── account.py              # whoami, get/set profile
-│   │   └── expenses.py             # Add/list/summary/update/delete + output models
+│   │   ├── expenses.py             # Add/list/summary/update/delete/export/delete-all
+│   │   ├── budgets.py              # Set budget + budget status
+│   │   └── recurring.py            # Templates + idempotent due posting
 │   ├── tools/                      # Thin MCP boundary: typed args → service
 │   │   ├── __init__.py
 │   │   ├── common.py               # DomainError → ToolError translation
 │   │   ├── account.py              # whoami, get_profile, set_preferences
-│   │   └── expenses.py             # add/list/summary/update/delete tools
+│   │   ├── expenses.py             # add/list/summary/update/delete/export/delete-all
+│   │   ├── budgets.py              # set_budget, get_budget_status
+│   │   └── recurring.py            # recurring templates + run-due tool
 │   ├── observability/
 │   │   ├── __init__.py
 │   │   ├── logging.py              # JSON logs + token/query redaction
@@ -63,6 +70,7 @@ expense_tracker_mcp/
 │   ├── auth/                       # Live OAuth flow (dev), GitHubProvider wiring, guards
 │   ├── protocol/                   # MCP lifecycle, schemas, validation, pagination, isolation, export/delete-all, limits
 │   └── e2e/                        # Scripted staging checks; manual Claude E2E (Phase 3+)
+├── CHANGELOG.md                    # Release history
 ├── alembic.ini                     # Alembic config (DATABASE_URL via Settings)
 ├── .env.example                    # Variable names and generation hints only
 ├── .gitignore
