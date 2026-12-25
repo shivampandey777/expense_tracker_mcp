@@ -11,6 +11,8 @@ from cryptography.fernet import Fernet
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from .domain.money import normalize_currency
+
 Environment = Literal["development", "test", "production"]
 AuthMode = Literal["github", "dev"]
 
@@ -48,6 +50,8 @@ class Settings(BaseSettings):
     base_url: str = "http://127.0.0.1:8000"
     stateless_http: bool = False
     extra_allowed_hosts: str = ""
+    # Deployment default until a user picks their own currency (INR for this app).
+    default_currency: str = "INR"
 
     database_url: SecretStr
 
@@ -75,6 +79,11 @@ class Settings(BaseSettings):
         if parsed.query or parsed.fragment:
             raise ValueError("BASE_URL must not contain a query string or fragment")
         return value.strip().rstrip("/")
+
+    @field_validator("default_currency")
+    @classmethod
+    def _validate_default_currency(cls, value: str) -> str:
+        return normalize_currency(value)
 
     @field_validator("database_url")
     @classmethod

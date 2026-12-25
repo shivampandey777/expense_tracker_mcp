@@ -88,8 +88,8 @@ def register_expense_tools(
 
         Use for natural-language statements like "spent 180 on coffee yesterday".
         The signed-in user is taken from the OAuth token, never from arguments.
-        If no default currency is set and currency is omitted, ask the user which
-        currency they use and call set_preferences first.
+        If currency is omitted, uses the user's default currency (INR initially;
+        the user can switch it with set_preferences, e.g. to USD).
         """
         identity = get_current_identity(provider=provider)
         with tool_errors():
