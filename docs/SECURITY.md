@@ -102,7 +102,7 @@ Never commit secrets. Change them in Render → `expense_tracker_mcp` → Enviro
 
 ## 7. Free-tier usage (measured 2026-12-25)
 
-- **Neon Free:** database size `8,368 kB` (~8.4 MB) of the 1 GB per-project limit (<1%); 1 user, 1 preference row, 0 expenses at measurement (before Phase 3 migration). Compute scales to zero after 5 minutes. 6-hour restore window.
+- **Neon Free:** after migration `0003_rls_hardening` on the `production` branch, database size `8,416 kB` (~8.4 MB) of the 1 GB per-project limit (<1%); 1 user, 1 preference row, 0 expenses at measurement. Compute scales to zero after 5 minutes. 6-hour restore window. `expense_app` confirmed `NOBYPASSRLS`, `NOLOGIN`; policies present on `users`, `user_preferences`, and `expenses`.
 - **Render Free:** one web service on the free instance (0.1 CPU / 512 MB), 750 instance-hours per workspace per month; sleeps after 15 minutes idle. No paid add-ons, no persistent disk, no credit card.
 - **Headroom:** limits are configured for thousands of rows per user while actual usage is a single user and a few MB, so quota/rate settings have wide headroom. Re-measure in the Neon console and Render dashboard after adding real users.
 
