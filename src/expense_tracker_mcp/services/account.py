@@ -22,15 +22,21 @@ class AccountInfo(BaseModel):
 
 
 class ProfileOut(BaseModel):
-    """Per-user defaults. A null default_currency means the user must set one."""
+    """Effective per-user defaults (deployment default currency until overridden)."""
 
-    default_currency: str | None
+    default_currency: str
     timezone: str
 
 
 class AccountService:
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        default_currency: str = "INR",
+    ) -> None:
         self._session_factory = session_factory
+        self._default_currency = normalize_currency(default_currency)
 
     async def whoami(self, identity: UserIdentity) -> AccountInfo:
         async with self._session_factory() as session, session.begin():
@@ -46,9 +52,12 @@ class AccountService:
             user = await get_or_create_user(session, identity)
             preferences = await get_preferences(session, user.id)
             if preferences is None:
-                return ProfileOut(default_currency=None, timezone="UTC")
+                return ProfileOut(
+                    default_currency=self._default_currency,
+                    timezone="UTC",
+                )
             return ProfileOut(
-                default_currency=preferences.default_currency,
+                default_currency=preferences.default_currency or self._default_currency,
                 timezone=preferences.timezone,
             )
 
@@ -74,7 +83,11 @@ class AccountService:
             final_currency = (
                 currency
                 if currency is not None
-                else (existing.default_currency if existing is not None else None)
+                else (
+                    existing.default_currency
+                    if existing is not None and existing.default_currency
+                    else self._default_currency
+                )
             )
             final_timezone = (
                 tz
@@ -88,6 +101,6 @@ class AccountService:
                 timezone=final_timezone,
             )
             return ProfileOut(
-                default_currency=preferences.default_currency,
+                default_currency=preferences.default_currency or self._default_currency,
                 timezone=preferences.timezone,
             )

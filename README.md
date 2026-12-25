@@ -61,7 +61,7 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | `update_expense` | Partial update; changing currency requires an explicit new amount |
 | `delete_expense` | Permanently delete one expense owned by the caller |
 
-Every tool derives the caller from the verified token and scopes every query to that user; tool arguments never include a user ID. The first `add_expense` needs a default currency: call `set_preferences(default_currency="INR")` first (Claude asks the user when it is missing).
+Every tool derives the caller from the verified token and scopes every query to that user; tool arguments never include a user ID. New users default to **INR (Rs)** and UTC; a user can switch their own default currency at any time (for example, `set_preferences(default_currency="USD")`), and `add_expense` accepts an explicit `currency` for one-off entries. The deployment default is configurable with `DEFAULT_CURRENCY=INR`.
 
 Example natural-language requests once connected: "spent 180 on lunch today", "show my food expenses this week", "how much did I spend this month?", "change that lunch to 200", "delete the cab expense".
 

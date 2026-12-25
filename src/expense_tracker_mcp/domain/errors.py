@@ -13,7 +13,3 @@ class ValidationError(DomainError):
 
 class NotFoundError(DomainError):
     """The requested resource does not exist for this user."""
-
-
-class PreferenceRequiredError(DomainError):
-    """The user must set a default currency before this operation."""

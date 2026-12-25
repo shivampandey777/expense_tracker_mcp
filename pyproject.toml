@@ -1,6 +1,6 @@
 [project]
 name = "expense-tracker-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "Natural-language expense tracker MCP server with per-user GitHub OAuth and isolated Postgres data"
 readme = "README.md"
 authors = [
