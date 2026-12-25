@@ -21,6 +21,12 @@ EXPECTED_TOOLS = {
     "delete_expense",
     "export_expenses",
     "delete_all_my_data",
+    "set_budget",
+    "get_budget_status",
+    "add_recurring_expense",
+    "list_recurring_expenses",
+    "delete_recurring_expense",
+    "run_due_recurring_expenses",
 }
 
 
