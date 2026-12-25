@@ -12,9 +12,10 @@ The order below avoids the callback-URL chicken-and-egg: create Neon, create Ren
 
 ## 1. Neon (database)
 
-- [ ] Sign in at neon.com with the personal GitHub account and create a project named `expense-tracker-prod`.
-- [ ] Create/open the default database and copy the **pooled** connection string, e.g. `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require`.
-- [ ] Keep it for `DATABASE_URL` on Render. Do not paste it into chat or git.
+- [ ] Sign in at neon.com with the personal GitHub account. This repo is already linked to project `expense-tracker-prod` (`frosty-bread-27710643`) via `.neon` and `neon.ts`, and migrations `0001`–`0002` have been applied to its `production` branch.
+- [ ] In the Neon console, copy the **pooled** connection string (`DATABASE_URL`) and the **unpooled** one (`DATABASE_URL_UNPOOLED`).
+- [ ] Keep them for Render. The app automatically strips Neon's `channel_binding` parameter and translates `sslmode` for SQLAlchemy, so paste the Neon URL unchanged. Do not paste it into chat or git.
+- [ ] To migrate a fresh Neon branch manually: `DATABASE_URL="<unpooled-url>" uv run alembic upgrade head` (the Render start command also runs `alembic upgrade head` using the pooled URL).
 
 ## 2. Render (hosting)
 
@@ -72,7 +73,7 @@ Save and deploy. The start command runs `alembic upgrade head` first, creating `
 - [ ] `POST https://<service>.onrender.com/mcp` without a token returns `401` with `WWW-Authenticate: Bearer scope="read:user", resource_metadata="https://<service>.onrender.com/.well-known/oauth-protected-resource/mcp"`.
 - [ ] That Protected Resource Metadata URL lists `https://<service>.onrender.com/` as an authorization server.
 - [ ] `GET https://<service>.onrender.com/.well-known/oauth-authorization-server` lists `/authorize`, `/token`, and `/register`, with `S256`.
-- [ ] If Render logs show a database/SSL error, retry with Neon's direct (non-pooler) connection string in `DATABASE_URL`.
+- [ ] If the pooled Neon URL is slow or reset during startup, retry with Neon's direct (non-pooler) `DATABASE_URL_UNPOOLED` value in `DATABASE_URL`.
 
 ## 7. Connect Claude
 

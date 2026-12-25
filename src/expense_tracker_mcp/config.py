@@ -5,7 +5,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlsplit, urlunsplit
 
 from cryptography.fernet import Fernet
 from pydantic import SecretStr, field_validator, model_validator
@@ -17,6 +17,52 @@ Environment = Literal["development", "test", "production"]
 AuthMode = Literal["github", "dev"]
 
 _ALLOWED_DB_SCHEMES = {"postgresql", "postgresql+asyncpg", "postgres"}
+# libpq option emitted by some providers (e.g. Neon) that asyncpg rejects.
+_UNSUPPORTED_ASYNCPG_QUERY_PARAMS = frozenset({"channel_binding"})
+
+
+def _rebuild_url(url: str, query: list[tuple[str, str]]) -> str:
+    parts = urlsplit(url)
+    return urlunsplit(
+        (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+    )
+
+
+def _clean_asyncpg_url(url: str) -> str:
+    """Drop unsupported libpq params for a plain asyncpg DSN (sslmode stays)."""
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if key not in _UNSUPPORTED_ASYNCPG_QUERY_PARAMS
+    ]
+    return _rebuild_url(url, query)
+
+
+def _clean_sqlalchemy_url(url: str) -> str:
+    """Prepare a SQLAlchemy asyncpg URL: SQLAlchemy passes query params as kwargs.
+
+    asyncpg's connect() accepts ``ssl`` but not ``sslmode`` or ``channel_binding``,
+    so translate ``sslmode`` to ``ssl`` and drop ``channel_binding``.
+    """
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+    params = parse_qsl(parts.query, keep_blank_values=True)
+    has_sslmode = any(key == "sslmode" for key, _ in params)
+    query: list[tuple[str, str]] = []
+    for key, value in params:
+        if key in _UNSUPPORTED_ASYNCPG_QUERY_PARAMS:
+            continue
+        if key == "sslmode":
+            query.append(("ssl", value))
+        elif key == "ssl" and has_sslmode:
+            continue
+        else:
+            query.append((key, value))
+    return _rebuild_url(url, query)
 
 
 def _is_loopback_host(hostname: str | None) -> bool:
@@ -35,7 +81,9 @@ class Settings(BaseSettings):
     """All runtime configuration comes from environment variables (or a local .env)."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # .env.local is optional and overrides linked/production values in .env
+        # for local development (both files are gitignored).
+        env_file=(".env", ".env.local"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -175,19 +223,19 @@ class Settings(BaseSettings):
     @property
     def sqlalchemy_database_url(self) -> str:
         raw = self.database_url.get_secret_value()
-        if raw.startswith("postgresql+asyncpg://"):
-            return raw
-        _, _, rest = raw.partition("://")
-        return f"postgresql+asyncpg://{rest}"
+        if not raw.startswith("postgresql+asyncpg://"):
+            _, _, rest = raw.partition("://")
+            raw = f"postgresql+asyncpg://{rest}"
+        return _clean_sqlalchemy_url(raw)
 
     @property
     def asyncpg_database_url(self) -> str:
         raw = self.database_url.get_secret_value()
         if raw.startswith("postgresql+asyncpg://"):
-            return "postgresql://" + raw.removeprefix("postgresql+asyncpg://")
-        if raw.startswith("postgres://"):
-            return "postgresql://" + raw.removeprefix("postgres://")
-        return raw
+            raw = "postgresql://" + raw.removeprefix("postgresql+asyncpg://")
+        elif raw.startswith("postgres://"):
+            raw = "postgresql://" + raw.removeprefix("postgres://")
+        return _clean_asyncpg_url(raw)
 
     @property
     def github_scope_list(self) -> list[str]:
