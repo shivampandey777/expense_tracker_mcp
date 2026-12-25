@@ -31,6 +31,7 @@ from ..domain.models import (
     encode_cursor,
     normalize_category,
     normalize_note,
+    sanitize_csv_cell,
 )
 from ..domain.money import format_minor, normalize_currency, parse_amount_to_minor
 from ..repositories.expenses import (
@@ -394,11 +395,15 @@ class ExpenseService:
         format: ExportFormat = "json",
         from_date: date | None = None,
         to_date: date | None = None,
+        category: str | None = None,
     ) -> ExportExpensesOut:
         if format not in ("json", "csv"):
             raise ValidationError("format must be 'json' or 'csv'")
         if from_date is not None and to_date is not None:
             validate_date_range(from_date, to_date)
+        normalized_category = (
+            normalize_category(category) if category is not None else None
+        )
 
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
@@ -408,7 +413,7 @@ class ExpenseService:
                 user.id,
                 from_date=from_date,
                 to_date=to_date,
-                category=None,
+                category=normalized_category,
                 limit=self._max_export_rows + 1,
                 cursor=None,
             )
@@ -448,7 +453,13 @@ class ExpenseService:
                 ],
             )
             writer.writeheader()
-            writer.writerows(records)
+            writer.writerows(
+                {
+                    key: sanitize_csv_cell(str(value)) if value is not None else ""
+                    for key, value in record.items()
+                }
+                for record in records
+            )
             content = buffer.getvalue()
 
         return ExportExpensesOut(

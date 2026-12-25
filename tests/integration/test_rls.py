@@ -11,7 +11,13 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from expense_tracker_mcp.auth.identity import UserIdentity
-from expense_tracker_mcp.db.models import Expense, User, UserPreference
+from expense_tracker_mcp.db.models import (
+    Budget,
+    Expense,
+    RecurringExpense,
+    User,
+    UserPreference,
+)
 from expense_tracker_mcp.db.rls import enforce_user_scope
 from expense_tracker_mcp.repositories.users import get_or_create_user
 
@@ -169,3 +175,65 @@ async def test_role_scope_resets_after_transaction_ends(
             assert (
                 await session.scalar(select(User).where(User.id == user_b)) is not None
             )
+
+
+async def test_budgets_and_recurring_templates_follow_the_same_rls(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    user_a, user_b, _expense_a, _expense_b = await _seed_two_users(db_session_factory)
+    async with db_session_factory() as session, session.begin():
+        session.add_all(
+            [
+                Budget(
+                    user_id=user_a,
+                    category="food",
+                    period_month=date(2026, 12, 1),
+                    currency="INR",
+                    amount_minor=10000,
+                ),
+                Budget(
+                    user_id=user_b,
+                    category="food",
+                    period_month=date(2026, 12, 1),
+                    currency="USD",
+                    amount_minor=20000,
+                ),
+                RecurringExpense(
+                    user_id=user_a,
+                    amount_minor=5000,
+                    currency="INR",
+                    category="bills",
+                    day_of_month=5,
+                ),
+                RecurringExpense(
+                    user_id=user_b,
+                    amount_minor=5000,
+                    currency="USD",
+                    category="bills",
+                    day_of_month=5,
+                ),
+            ]
+        )
+
+    async with db_session_factory() as session, session.begin():
+        await enforce_user_scope(session, user_a)
+        budgets = (await session.execute(text("SELECT user_id FROM budgets"))).all()
+        templates = (
+            await session.execute(text("SELECT user_id FROM recurring_expenses"))
+        ).all()
+        assert [row.user_id for row in budgets] == [user_a]
+        assert [row.user_id for row in templates] == [user_a]
+
+    async with db_session_factory() as session, session.begin():
+        await enforce_user_scope(session, user_a)
+        with pytest.raises(DBAPIError, match="row-level security"):
+            async with session.begin_nested():
+                await session.execute(
+                    insert(Budget).values(
+                        user_id=user_b,
+                        category="forged",
+                        period_month=date(2026, 12, 1),
+                        currency="USD",
+                        amount_minor=1,
+                    )
+                )

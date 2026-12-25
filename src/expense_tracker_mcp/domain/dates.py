@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -9,7 +10,10 @@ from .errors import ValidationError
 
 MIN_EXPENSE_DATE = date(1900, 1, 1)
 MAX_EXPENSE_DATE = date(2100, 12, 31)
+MIN_MONTH = date(2000, 1, 1)
+MAX_MONTH = date(2100, 12, 1)
 MAX_SUMMARY_RANGE_DAYS = 3660
+_MONTH_PATTERN = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 
 
 def normalize_timezone(name: str) -> str:
@@ -29,6 +33,27 @@ def today_in_timezone(timezone: str) -> date:
 
 def month_start(day: date) -> date:
     return day.replace(day=1)
+
+
+def next_month_start(month: date) -> date:
+    if month.month == 12:
+        return date(month.year + 1, 1, 1)
+    return date(month.year, month.month + 1, 1)
+
+
+def format_month(month: date) -> str:
+    return month.strftime("%Y-%m")
+
+
+def parse_month(value: str) -> date:
+    """Parse a strict YYYY-MM string into the first day of that month."""
+    match = _MONTH_PATTERN.fullmatch(value.strip())
+    if match is None:
+        raise ValidationError("Month must be in YYYY-MM format, e.g. 2026-12")
+    month = date(int(match.group(1)), int(match.group(2)), 1)
+    if month < MIN_MONTH or month > MAX_MONTH:
+        raise ValidationError("Month must be between 2000-01 and 2100-12")
+    return month
 
 
 def validate_occurred_on(value: date) -> date:

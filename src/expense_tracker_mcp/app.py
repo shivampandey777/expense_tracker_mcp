@@ -19,10 +19,14 @@ from .config import Settings
 from .db.engine import create_database_engine, create_session_factory
 from .observability.rate_limit import FixedWindowRateLimiter, IpRateLimitMiddleware
 from .services.account import AccountService
+from .services.budgets import BudgetService
 from .services.expenses import ExpenseService
+from .services.recurring import RecurringService
 from .tools.account import register_account_tools
+from .tools.budgets import register_budget_tools
 from .tools.common import ToolGuards
 from .tools.expenses import register_expense_tools
+from .tools.recurring import register_recurring_tools
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +70,24 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
             default_currency=settings.default_currency,
             max_expenses_per_user=settings.max_expenses_per_user,
             max_export_rows=settings.max_export_rows,
+        ),
+        provider=settings.auth_provider_name,
+        guards=guards,
+    )
+    register_budget_tools(
+        mcp,
+        budget_service=BudgetService(
+            session_factory, default_currency=settings.default_currency
+        ),
+        provider=settings.auth_provider_name,
+        guards=guards,
+    )
+    register_recurring_tools(
+        mcp,
+        recurring_service=RecurringService(
+            session_factory,
+            default_currency=settings.default_currency,
+            max_expenses_per_user=settings.max_expenses_per_user,
         ),
         provider=settings.auth_provider_name,
         guards=guards,

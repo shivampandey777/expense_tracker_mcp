@@ -98,7 +98,7 @@ Never commit secrets. Change them in Render → `expense_tracker_mcp` → Enviro
 - [x] Dependency audit (`pip-audit`) and secret scan (`gitleaks`) gates are in CI; `pip-audit` is clean locally.
 - [x] Production error masking and user-facing tool errors are in place.
 - [x] Free-tier limits and the 6-hour Neon restore window are documented.
-- [ ] Branch protection on `dev` and `main` (requires GitHub repo admin in the web UI; manual step below).
+- [~] Branch protection on `dev` and `main` — active ruleset `main` blocks deletion and force-pushes on both, **but its required-status-checks list is empty**; add `quality` and `secret-scan` in the ruleset UI (manual owner step below).
 
 ## 7. Free-tier usage (measured 2026-12-25)
 
@@ -108,4 +108,4 @@ Never commit secrets. Change them in Render → `expense_tracker_mcp` → Enviro
 
 ## 8. Remaining manual security step
 
-Enable branch protection for `dev` and `main` in GitHub (Settings → Branches) with required status checks `CI / quality` and `CI / secret-scan`, no force pushes, and no direct pushes. This requires the repo owner in the GitHub UI; the agent's personal SSH key cannot change branch protection through git.
+Ruleset `main` (id `30501995`) is active on `refs/heads/main` and `refs/heads/dev` with deletion and non-fast-forward blocked — verified via the public rulesets API on 2026-12-25. Its `required_status_checks` rule currently lists **no checks**. In GitHub → Settings → Rules → Rulesets → `main`, edit **Require status checks to pass** and add the check names **`quality`** and **`secret-scan`** (the exact check-run names produced by `.github/workflows/ci.yml`). Optionally add a pull-request rule. This requires the repo owner in the GitHub UI; the agent's personal SSH key cannot change rulesets through git.
