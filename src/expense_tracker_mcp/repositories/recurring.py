@@ -20,12 +20,14 @@ async def create_recurring(
     category: str,
     note: str | None,
     day_of_month: int,
+    subcategory: str | None = None,
 ) -> RecurringExpense:
     recurring = RecurringExpense(
         user_id=user_id,
         amount_minor=amount_minor,
         currency=currency,
         category=category,
+        subcategory=subcategory,
         note=note,
         day_of_month=day_of_month,
     )

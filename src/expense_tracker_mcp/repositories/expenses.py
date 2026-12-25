@@ -31,6 +31,7 @@ async def create_expense(
         "amount_minor": draft.amount_minor,
         "currency": draft.currency,
         "category": draft.category,
+        "subcategory": draft.subcategory,
         "note": draft.note,
         "occurred_on": draft.occurred_on,
         "client_request_id": draft.client_request_id,
@@ -82,6 +83,8 @@ async def list_expenses(
     category: str | None,
     limit: int,
     cursor: ExpenseCursor | None,
+    subcategory: str | None = None,
+    query: str | None = None,
 ) -> list[Expense]:
     """Return up to ``limit`` rows in stable (occurred_on DESC, id DESC) order."""
     statement = select(Expense).where(Expense.user_id == user_id)
@@ -91,6 +94,18 @@ async def list_expenses(
         statement = statement.where(Expense.occurred_on <= to_date)
     if category is not None:
         statement = statement.where(Expense.category == category)
+    if subcategory is not None:
+        statement = statement.where(Expense.subcategory == subcategory)
+    if query is not None:
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        statement = statement.where(
+            or_(
+                Expense.note.ilike(pattern, escape="\\"),
+                Expense.category.ilike(pattern, escape="\\"),
+                Expense.subcategory.ilike(pattern, escape="\\"),
+            )
+        )
     if cursor is not None:
         statement = statement.where(
             or_(
@@ -139,22 +154,77 @@ async def aggregate_by_category(
     *,
     from_date: date,
     to_date: date,
+    category: str | None = None,
+    subcategory: str | None = None,
 ) -> list[tuple[str, str, int, int]]:
     total = func.sum(Expense.amount_minor)
+    conditions = [
+        Expense.user_id == user_id,
+        Expense.occurred_on >= from_date,
+        Expense.occurred_on <= to_date,
+    ]
+    if category is not None:
+        conditions.append(Expense.category == category)
+    if subcategory is not None:
+        conditions.append(Expense.subcategory == subcategory)
     statement = (
         select(Expense.category, Expense.currency, total, func.count(Expense.id))
-        .where(
-            Expense.user_id == user_id,
-            Expense.occurred_on >= from_date,
-            Expense.occurred_on <= to_date,
-        )
+        .where(*conditions)
         .group_by(Expense.category, Expense.currency)
         .order_by(Expense.currency.asc(), total.desc(), Expense.category.asc())
     )
     rows = (await session.execute(statement)).all()
     return [
-        (str(category), str(currency), int(total_minor), int(count))
-        for category, currency, total_minor, count in rows
+        (str(category_name), str(currency), int(total_minor), int(count))
+        for category_name, currency, total_minor, count in rows
+    ]
+
+
+async def aggregate_by_subcategory(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    from_date: date,
+    to_date: date,
+    category: str | None = None,
+    subcategory: str | None = None,
+) -> list[tuple[str, str | None, str, int, int]]:
+    total = func.sum(Expense.amount_minor)
+    conditions = [
+        Expense.user_id == user_id,
+        Expense.occurred_on >= from_date,
+        Expense.occurred_on <= to_date,
+    ]
+    if category is not None:
+        conditions.append(Expense.category == category)
+    if subcategory is not None:
+        conditions.append(Expense.subcategory == subcategory)
+    statement = (
+        select(
+            Expense.category,
+            Expense.subcategory,
+            Expense.currency,
+            total,
+            func.count(Expense.id),
+        )
+        .where(*conditions)
+        .group_by(Expense.category, Expense.subcategory, Expense.currency)
+        .order_by(
+            Expense.currency.asc(),
+            Expense.category.asc(),
+            Expense.subcategory.asc().nulls_last(),
+        )
+    )
+    rows = (await session.execute(statement)).all()
+    return [
+        (
+            str(category_name),
+            str(subcategory_name) if subcategory_name is not None else None,
+            str(currency),
+            int(total_minor),
+            int(count),
+        )
+        for category_name, subcategory_name, currency, total_minor, count in rows
     ]
 
 
@@ -165,6 +235,8 @@ async def aggregate_by_period(
     from_date: date,
     to_date: date,
     group_by: PeriodGrouping,
+    category: str | None = None,
+    subcategory: str | None = None,
 ) -> list[tuple[date, str, int, int]]:
     period = (
         Expense.occurred_on
@@ -172,13 +244,18 @@ async def aggregate_by_period(
         else cast(func.date_trunc("month", Expense.occurred_on), Date)
     ).label("period")
     total = func.sum(Expense.amount_minor)
+    conditions = [
+        Expense.user_id == user_id,
+        Expense.occurred_on >= from_date,
+        Expense.occurred_on <= to_date,
+    ]
+    if category is not None:
+        conditions.append(Expense.category == category)
+    if subcategory is not None:
+        conditions.append(Expense.subcategory == subcategory)
     statement = (
         select(period, Expense.currency, total, func.count(Expense.id))
-        .where(
-            Expense.user_id == user_id,
-            Expense.occurred_on >= from_date,
-            Expense.occurred_on <= to_date,
-        )
+        .where(*conditions)
         .group_by(period, Expense.currency)
         .order_by(period.asc(), Expense.currency.asc())
     )

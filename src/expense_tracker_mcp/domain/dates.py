@@ -45,6 +45,16 @@ def format_month(month: date) -> str:
     return month.strftime("%Y-%m")
 
 
+def shift_month(month: date, delta: int) -> date:
+    """Return the first day of the month ``delta`` months away from ``month``."""
+    index = month.year * 12 + (month.month - 1) + delta
+    year, month_index = divmod(index, 12)
+    result = date(year, month_index + 1, 1)
+    if result < MIN_MONTH or result > MAX_MONTH:
+        raise ValidationError("Month must be between 2000-01 and 2100-12")
+    return result
+
+
 def parse_month(value: str) -> date:
     """Parse a strict YYYY-MM string into the first day of that month."""
     match = _MONTH_PATTERN.fullmatch(value.strip())
