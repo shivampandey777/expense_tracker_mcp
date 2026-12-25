@@ -69,12 +69,7 @@ async def test_expense_lifecycle_through_mcp(
             return await client.call_tool(name, arguments or {}, raise_on_error=False)
 
         profile = _ok(await call("get_profile"))
-        assert profile == {"default_currency": None, "timezone": "UTC"}
-
-        missing_currency = await call(
-            "add_expense", {"amount": 180, "category": "food"}
-        )
-        _err(missing_currency, "No default currency is set")
+        assert profile == {"default_currency": "INR", "timezone": "UTC"}
 
         profile = _ok(
             await call(
@@ -261,6 +256,61 @@ async def test_expense_lifecycle_through_mcp(
             first["id"],
             third["id"],
         }
+
+
+async def test_new_user_defaults_to_inr_and_can_switch_currency(
+    dev_server: LiveServer, oauth_tokens: OAuthTokens
+) -> None:
+    async with Client(dev_server.mcp_url, auth=oauth_tokens.access_token) as client:
+
+        async def call(
+            name: str, arguments: dict[str, Any] | None = None
+        ) -> dict[str, Any]:
+            return _ok(
+                await client.call_tool(name, arguments or {}, raise_on_error=False)
+            )
+
+        assert await call("get_profile") == {
+            "default_currency": "INR",
+            "timezone": "UTC",
+        }
+
+        inr_expense = await call(
+            "add_expense",
+            {"amount": 100, "category": "food", "occurred_on": "2026-12-25"},
+        )
+        assert inr_expense["currency"] == "INR"
+        assert inr_expense["amount"] == "100.00"
+
+        switched = await call("set_preferences", {"default_currency": "USD"})
+        assert switched == {"default_currency": "USD", "timezone": "UTC"}
+
+        usd_expense = await call(
+            "add_expense",
+            {"amount": 20, "category": "food", "occurred_on": "2026-12-25"},
+        )
+        assert usd_expense["currency"] == "USD"
+        assert usd_expense["amount"] == "20.00"
+
+        switched_back = await call(
+            "set_preferences",
+            {"default_currency": "INR", "timezone": "Asia/Kolkata"},
+        )
+        assert switched_back == {
+            "default_currency": "INR",
+            "timezone": "Asia/Kolkata",
+        }
+        back_to_inr = await call(
+            "add_expense",
+            {"amount": 30, "category": "food", "occurred_on": "2026-12-25"},
+        )
+        assert back_to_inr["currency"] == "INR"
+
+        summary = await call(
+            "get_spending_summary",
+            {"from_date": "2026-12-01", "to_date": "2026-12-31"},
+        )
+        assert summary["totals_by_currency"] == {"INR": "130.00", "USD": "20.00"}
 
 
 async def test_pagination_through_mcp(

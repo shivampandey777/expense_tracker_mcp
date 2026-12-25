@@ -89,3 +89,20 @@ async def test_null_default_currency_can_be_saved_with_timezone(
         )
     assert saved.default_currency is None
     assert saved.timezone == "Europe/London"
+
+
+async def test_update_returns_new_values_even_when_row_was_loaded_in_same_session(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    user = await _make_user(db_session_factory, "prefs-user-same-session")
+    async with db_session_factory() as session, session.begin():
+        await save_preferences(
+            session, user.id, default_currency="INR", timezone="Asia/Kolkata"
+        )
+        loaded = await get_preferences(session, user.id)
+        assert loaded is not None and loaded.default_currency == "INR"
+        updated = await save_preferences(
+            session, user.id, default_currency="USD", timezone="America/New_York"
+        )
+        assert updated.default_currency == "USD"
+        assert updated.timezone == "America/New_York"
