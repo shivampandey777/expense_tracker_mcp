@@ -375,7 +375,7 @@ For each phase:
 3. Does `required_scopes=["read:user"]` pass FastMCP's GitHub scope verification, or is the default `user` scope needed?
 4. Is `stateless_http=True` fully compatible with FastMCP's OAuth provider and Claude's Streamable HTTP client?
 5. Which default categories should ship in Phase 2? (Default currency is decided: deployment default `INR` via `DEFAULT_CURRENCY`, always overridable per user via `set_preferences`, e.g. USD.)
-6. Does Neon's pooled connection string work cleanly with asyncpg prepared statements and FastMCP's `PostgreSQLStore`, or should the app use the direct endpoint with a small pool? Verify both in Phase 1.
+6. **Resolved (2026-12-25):** Neon's pooled and direct URLs include `channel_binding=require`, which asyncpg rejects; SQLAlchemy also needs `sslmode` translated to `ssl`. `Settings` now strips `channel_binding` and translates `sslmode`→`ssl` for SQLAlchemy, verified with migrations and `/healthz` against the linked Neon project. FastMCP's `PostgreSQLStore` DSN uses `sslmode` directly.
 
 ---
 
