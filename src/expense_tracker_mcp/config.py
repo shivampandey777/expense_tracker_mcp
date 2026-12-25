@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     extra_allowed_hosts: str = ""
     # Deployment default until a user picks their own currency (INR for this app).
     default_currency: str = "INR"
+    trust_proxy_headers: bool = False
+    rate_limit_ip_per_minute: int = 120
+    rate_limit_user_per_minute: int = 60
+    max_expenses_per_user: int = 10000
+    max_export_rows: int = 5000
 
     database_url: SecretStr
 
@@ -132,6 +137,18 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_default_currency(cls, value: str) -> str:
         return normalize_currency(value)
+
+    @field_validator(
+        "rate_limit_ip_per_minute",
+        "rate_limit_user_per_minute",
+        "max_expenses_per_user",
+        "max_export_rows",
+    )
+    @classmethod
+    def _validate_positive_limits(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("Rate limits and quotas must be positive integers")
+        return value
 
     @field_validator("database_url")
     @classmethod

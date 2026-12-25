@@ -53,10 +53,26 @@ jobs:
       - name: Type check
         run: uv run mypy src
 
-      - name: Tests (unit, integration, OAuth, MCP protocol)
+      - name: Tests (unit, integration, RLS, OAuth, MCP protocol)
         run: uv run pytest
+
+      - name: Dependency vulnerability audit
+        run: uv run pip-audit
 
       - name: Verify lockfile and build package
         run: |
           uv lock --check
           uv build
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Scan for committed secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

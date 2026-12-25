@@ -188,6 +188,34 @@ def test_env_local_overrides_env_file(tmp_path) -> None:
     assert "host-one" not in settings.asyncpg_database_url
 
 
+def test_rate_limit_and_quota_defaults_and_validation() -> None:
+    settings = make_settings()
+    assert settings.rate_limit_ip_per_minute == 120
+    assert settings.rate_limit_user_per_minute == 60
+    assert settings.max_expenses_per_user == 10000
+    assert settings.max_export_rows == 5000
+    assert settings.trust_proxy_headers is False
+
+    custom = make_settings(
+        rate_limit_ip_per_minute=10,
+        rate_limit_user_per_minute=5,
+        max_expenses_per_user=50,
+        max_export_rows=20,
+        trust_proxy_headers=True,
+    )
+    assert custom.rate_limit_ip_per_minute == 10
+    assert custom.max_export_rows == 20
+
+    for field in (
+        "rate_limit_ip_per_minute",
+        "rate_limit_user_per_minute",
+        "max_expenses_per_user",
+        "max_export_rows",
+    ):
+        with pytest.raises(ValidationError, match="must be positive"):
+            make_settings(**{field: 0})
+
+
 def test_secrets_are_masked_in_representations() -> None:
     settings = make_settings(**github_overrides(github_client_secret="super-secret"))
     assert "super-secret" not in repr(settings)

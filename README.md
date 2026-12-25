@@ -2,7 +2,7 @@
 
 Track personal expenses in natural language from Claude (web, desktop, and mobile) over a remote MCP server, with GitHub OAuth and isolated per-user data.
 
-**Status:** Phase 2 — expense MVP implemented and runnable locally: OAuth, preferences, add/list/summary/update/delete expenses. Cloud deployment (Render + Neon + GitHub OAuth App) and the real Claude connector test are pending personal account credentials.
+**Status:** Phase 3 — hardening and privacy implemented: database row-level security via a non-owner role, rate limits and quotas, export and delete-all tools, redacted structured logs, and CI dependency/secret scans. The service is deployed on Render + Neon and connected to Claude via GitHub OAuth.
 
 ## Run locally (no GitHub credentials needed)
 
@@ -62,8 +62,18 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | `get_spending_summary` | Totals by category, day, or month; never sums across currencies |
 | `update_expense` | Partial update; changing currency requires an explicit new amount |
 | `delete_expense` | Permanently delete one expense owned by the caller |
+| `export_expenses` | Export the caller's expenses as JSON or CSV, optionally date-filtered |
+| `delete_all_my_data` | Erase all of the caller's expenses and preferences after explicit `DELETE ALL` confirmation |
 
-Every tool derives the caller from the verified token and scopes every query to that user; tool arguments never include a user ID. New users default to **INR (Rs)** and UTC; a user can switch their own default currency at any time (for example, `set_preferences(default_currency="USD")`), and `add_expense` accepts an explicit `currency` for one-off entries. The deployment default is configurable with `DEFAULT_CURRENCY=INR`.
+Every tool derives the caller from the verified token; tool arguments never include a user ID. Access is isolated in application queries **and** enforced in Postgres with forced row-level security under the non-owner `expense_app` role (`SET LOCAL ROLE` + transaction-scoped `app.user_id`). New users default to **INR (Rs)** and UTC; a user can switch their own default currency at any time (for example, `set_preferences(default_currency="USD")`), and `add_expense` accepts an explicit `currency` for one-off entries. The deployment default is configurable with `DEFAULT_CURRENCY=INR`.
+
+### Privacy, limits, and security
+
+- Per-IP HTTP limit (120/min, `/healthz` exempt) and per-user tool-call limit (60/min), plus a 10,000-expense quota and 5,000-row export cap. Limits are configurable via `.env.example`.
+- JSON structured logs with redaction of bearer tokens, OAuth codes/secrets, GitHub tokens, and JWTs; access logs strip query strings.
+- Neon Free has only a 6-hour restore window — use `export_expenses` for your own backup.
+- No email scope, no message/amount content in logs; `delete_all_my_data` clears expenses and preferences.
+- Full controls, key-rotation procedures, checklist, and measured free-tier usage: [Security, Privacy, and Operations](docs/SECURITY.md).
 
 Example natural-language requests once connected: "spent 180 on lunch today", "show my food expenses this week", "how much did I spend this month?", "change that lunch to 200", "delete the cab expense".
 
@@ -103,6 +113,7 @@ With any other Postgres instance, set `TEST_DATABASE_URL` to an empty test datab
 - [Project structure](docs/PROJECT_STRUCTURE.md) — folder layout, layer boundaries, and conventions.
 - [ADR 0001: Free stack](docs/adr/0001-free-stack.md) — why FastMCP + Render + Neon + GitHub OAuth.
 - [Deployment checklist](deploy/README.md) — personal-account setup steps for Render, Neon, and GitHub OAuth.
+- [Security, Privacy, and Operations](docs/SECURITY.md) — RLS design, rate limits/quotas, privacy, key rotation, checklist, and free-tier usage.
 
 ## Planned stack (100% free tiers)
 

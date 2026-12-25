@@ -17,9 +17,11 @@ from . import __version__
 from .auth import build_auth_provider
 from .config import Settings
 from .db.engine import create_database_engine, create_session_factory
+from .observability.rate_limit import FixedWindowRateLimiter, IpRateLimitMiddleware
 from .services.account import AccountService
 from .services.expenses import ExpenseService
 from .tools.account import register_account_tools
+from .tools.common import ToolGuards
 from .tools.expenses import register_expense_tools
 
 logger = logging.getLogger(__name__)
@@ -30,6 +32,9 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
     engine = create_database_engine(settings)
     session_factory: async_sessionmaker[AsyncSession] = create_session_factory(engine)
     auth_provider = build_auth_provider(settings)
+    guards = ToolGuards(
+        FixedWindowRateLimiter(settings.rate_limit_user_per_minute, 60.0)
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastMCP) -> AsyncIterator[None]:
@@ -52,13 +57,18 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
             session_factory, default_currency=settings.default_currency
         ),
         provider=settings.auth_provider_name,
+        guards=guards,
     )
     register_expense_tools(
         mcp,
         expense_service=ExpenseService(
-            session_factory, default_currency=settings.default_currency
+            session_factory,
+            default_currency=settings.default_currency,
+            max_expenses_per_user=settings.max_expenses_per_user,
+            max_export_rows=settings.max_export_rows,
         ),
         provider=settings.auth_provider_name,
+        guards=guards,
     )
 
     @mcp.custom_route("/healthz", methods=["GET"])
@@ -79,9 +89,15 @@ def create_http_app(settings: Settings) -> Starlette:
     """Create the Streamable HTTP ASGI app mounted at /mcp."""
     mcp, _engine = build_mcp(settings)
     is_production = settings.environment == "production"
-    return mcp.http_app(
+    app = mcp.http_app(
         path="/mcp",
         stateless_http=settings.stateless_http,
         host_origin_protection=True if is_production else "auto",
         allowed_hosts=settings.allowed_hosts if is_production else None,
     )
+    app.add_middleware(
+        IpRateLimitMiddleware,
+        limiter=FixedWindowRateLimiter(settings.rate_limit_ip_per_minute, 60.0),
+        trust_proxy_headers=settings.trust_proxy_headers,
+    )
+    return app

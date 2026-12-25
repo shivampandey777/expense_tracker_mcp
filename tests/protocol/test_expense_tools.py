@@ -19,6 +19,8 @@ EXPECTED_TOOLS = {
     "get_spending_summary",
     "update_expense",
     "delete_expense",
+    "export_expenses",
+    "delete_all_my_data",
 }
 
 

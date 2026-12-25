@@ -89,3 +89,16 @@ def test_github_mode_healthz_checks_database(test_database_url: str) -> None:
         response = client.get("/healthz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_github_provider_receives_dcr_registration_ttl(
+    test_database_url: str,
+) -> None:
+    from fastmcp.server.auth.providers.github import GitHubProvider
+
+    from expense_tracker_mcp.auth import build_auth_provider
+
+    settings = make_github_settings(test_database_url)
+    provider = build_auth_provider(settings)
+    assert isinstance(provider, GitHubProvider)
+    assert provider._client_registration_ttl_seconds == 2592000

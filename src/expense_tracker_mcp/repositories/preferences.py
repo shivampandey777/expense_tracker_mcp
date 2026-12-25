@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,3 +44,13 @@ async def save_preferences(
     # the returned ORM object reflects the UPDATE rather than the stale identity map.
     await session.refresh(preferences)
     return preferences
+
+
+async def delete_preferences(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    statement = (
+        delete(UserPreference)
+        .where(UserPreference.user_id == user_id)
+        .returning(UserPreference.user_id)
+    )
+    result = await session.execute(statement)
+    return result.scalar_one_or_none() is not None
