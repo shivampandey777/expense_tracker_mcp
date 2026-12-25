@@ -63,7 +63,7 @@ Current Anthropic documentation (checked 2026-12-25):
 
 | Need | Chosen | Free limits (verified 2026-12-25) | Why this choice |
 | --- | --- | --- | --- |
-| Python MCP hosting | **Render Free Web Service** | 750 instance-hours/workspace/month; 0.1 CPU / 512 MB RAM; spins down after 15 min idle; ~1 min cold start; **no persistent disk**; filesystem changes lost | Runs the Python FastMCP app as-is; HTTPS on 443 with an `onrender.com` hostname; no custom domain needed |
+| Python MCP hosting | **Render Free Web Service** | **No 30-day expiry** — free web services stay available indefinitely and only spin down after 15 min idle; 750 instance-hours/workspace/month; 0.1 CPU / 512 MB RAM; ~1 min cold start; **no persistent disk**; filesystem changes lost | Runs the Python FastMCP app as-is; HTTPS on 443 with an `onrender.com` hostname; no custom domain needed |
 | Database + OAuth state | **Neon Free Postgres** | 1 GB/project, 20 GB/account; 100 CU-hours/project/month; scales to zero after 5 min and wakes on demand; 6-hour restore window; no credit card required; 100 projects | No manual pause; one database for app tables and FastMCP `PostgreSQLStore`; separate Neon branch/project for dev/test |
 | Identity provider | **GitHub OAuth App** (personal account) | Free | FastMCP has a first-class provider; numeric GitHub `sub` is stable; no email access needed |
 | CI | **GitHub Actions** | Free for public repositories | Lint, type-check, tests, dependency audit on every merge request |
@@ -71,7 +71,7 @@ Current Anthropic documentation (checked 2026-12-25):
 
 **Alternatives considered and why not primary:**
 
-- **Render free Postgres** — expires 30 days after creation. Reject; use Neon.
+- **Render free Postgres** — expires 30 days after creation **even if active**, then is deleted after a 14-day grace period. Reject; use Neon. This 30-day rule applies **only to Render's free Postgres**, not to Render's free web services.
 - **Supabase free** — free projects pause after one week of inactivity and need a manual resume; no advantage here since FastMCP issues its own tokens and GitHub is the identity provider.
 - **Cloudflare Workers + D1** — strong free tier (Workers Free: 100,000 requests/day), but the Python FastMCP server does not run there as-is; it would mean a TypeScript rewrite. Keep as a future option only if Render's cold starts or availability become unacceptable.
 - **FastMCP Gateway / FastMCP Cloud** — managed hosting with a free personal tier and built-in OAuth. Quotas and per-user data behavior are not documented enough to make it the primary plan; evaluate it as a fallback if Render Free fails the Phase 1 cold-start test.
