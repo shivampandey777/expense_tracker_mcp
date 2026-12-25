@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv/
 
+# Local-only development state (Postgres cluster, logs)
+.local/
+
 # Local secrets and environment
 .env
 .env.*
