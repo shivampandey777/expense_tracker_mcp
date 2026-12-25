@@ -1,0 +1,201 @@
+"""Environment-backed application settings, validated before startup."""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from typing import Literal
+from urllib.parse import urlparse
+
+from cryptography.fernet import Fernet
+from pydantic import SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+Environment = Literal["development", "test", "production"]
+AuthMode = Literal["github", "dev"]
+
+_ALLOWED_DB_SCHEMES = {"postgresql", "postgresql+asyncpg", "postgres"}
+
+
+def _is_loopback_host(hostname: str | None) -> bool:
+    if not hostname:
+        return False
+    host = hostname.rstrip(".").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+class Settings(BaseSettings):
+    """All runtime configuration comes from environment variables (or a local .env)."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    app_name: str = "Expense Tracker MCP"
+    environment: Environment = "development"
+    auth_mode: AuthMode = "github"
+
+    host: str = "127.0.0.1"
+    port: int = 8000
+    base_url: str = "http://127.0.0.1:8000"
+    stateless_http: bool = False
+    extra_allowed_hosts: str = ""
+
+    database_url: SecretStr
+
+    # GitHub OAuth App (used when auth_mode == "github")
+    github_client_id: SecretStr | None = None
+    github_client_secret: SecretStr | None = None
+    github_scopes: str = "read:user"
+    jwt_signing_key: SecretStr | None = None
+    oauth_store_encryption_key: SecretStr | None = None
+    oauth_store_table: str = "oauth_kv_store"
+    oauth_client_registration_ttl_seconds: int = 30 * 24 * 60 * 60
+
+    # Local-only development OAuth identity (used when auth_mode == "dev")
+    dev_user_subject: str = "dev-user-1"
+    dev_user_login: str = "dev-user"
+
+    @field_validator("base_url")
+    @classmethod
+    def _validate_base_url(cls, value: str) -> str:
+        parsed = urlparse(value.strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("BASE_URL must be an absolute http(s) URL with a hostname")
+        if parsed.username or parsed.password:
+            raise ValueError("BASE_URL must not contain credentials")
+        if parsed.query or parsed.fragment:
+            raise ValueError("BASE_URL must not contain a query string or fragment")
+        return value.strip().rstrip("/")
+
+    @field_validator("database_url")
+    @classmethod
+    def _validate_database_url(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value().strip()
+        parsed = urlparse(raw)
+        if parsed.scheme not in _ALLOWED_DB_SCHEMES or not parsed.hostname:
+            raise ValueError(
+                "DATABASE_URL must be a postgresql:// (or postgresql+asyncpg://) URL"
+            )
+        return SecretStr(raw)
+
+    @field_validator("oauth_store_table")
+    @classmethod
+    def _validate_oauth_store_table(cls, value: str) -> str:
+        table = value.strip()
+        if (
+            not table.replace("_", "").isalnum()
+            or table[0].isdigit()
+            or len(table) > 63
+        ):
+            raise ValueError("OAUTH_STORE_TABLE must be a valid Postgres identifier")
+        return table
+
+    @field_validator("port")
+    @classmethod
+    def _validate_port(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("PORT must be between 1 and 65535")
+        return value
+
+    @field_validator("dev_user_subject", "dev_user_login")
+    @classmethod
+    def _validate_dev_identity(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("DEV_USER_SUBJECT and DEV_USER_LOGIN must not be blank")
+        return cleaned
+
+    @field_validator("oauth_client_registration_ttl_seconds")
+    @classmethod
+    def _validate_registration_ttl(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("OAUTH_CLIENT_REGISTRATION_TTL_SECONDS must be >= 0")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_auth_configuration(self) -> Settings:
+        if self.auth_mode == "dev":
+            if self.environment == "production":
+                raise ValueError("AUTH_MODE=dev is not allowed in production")
+            if not _is_loopback_host(urlparse(self.base_url).hostname):
+                raise ValueError("AUTH_MODE=dev requires a loopback BASE_URL")
+            if not _is_loopback_host(self.host):
+                raise ValueError("AUTH_MODE=dev requires a loopback HOST")
+            return self
+
+        # auth_mode == "github"
+        missing = [
+            name
+            for name, value in (
+                ("GITHUB_CLIENT_ID", self.github_client_id),
+                ("GITHUB_CLIENT_SECRET", self.github_client_secret),
+                ("JWT_SIGNING_KEY", self.jwt_signing_key),
+                ("OAUTH_STORE_ENCRYPTION_KEY", self.oauth_store_encryption_key),
+            )
+            if value is None or not value.get_secret_value().strip()
+        ]
+        if missing:
+            raise ValueError("AUTH_MODE=github requires: " + ", ".join(missing))
+        assert self.jwt_signing_key is not None
+        assert self.oauth_store_encryption_key is not None
+        if len(self.jwt_signing_key.get_secret_value()) < 32:
+            raise ValueError("JWT_SIGNING_KEY must be at least 32 characters")
+        try:
+            Fernet(self.oauth_store_encryption_key.get_secret_value().encode("utf-8"))
+        except (ValueError, TypeError) as exc:
+            raise ValueError(
+                "OAUTH_STORE_ENCRYPTION_KEY must be a valid Fernet key"
+            ) from exc
+        if not self.github_scope_list:
+            raise ValueError("GITHUB_SCOPES must contain at least one scope")
+        if self.environment == "production" and not self.base_url.startswith(
+            "https://"
+        ):
+            raise ValueError("Production BASE_URL must use https://")
+        return self
+
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        raw = self.database_url.get_secret_value()
+        if raw.startswith("postgresql+asyncpg://"):
+            return raw
+        _, _, rest = raw.partition("://")
+        return f"postgresql+asyncpg://{rest}"
+
+    @property
+    def asyncpg_database_url(self) -> str:
+        raw = self.database_url.get_secret_value()
+        if raw.startswith("postgresql+asyncpg://"):
+            return "postgresql://" + raw.removeprefix("postgresql+asyncpg://")
+        if raw.startswith("postgres://"):
+            return "postgresql://" + raw.removeprefix("postgres://")
+        return raw
+
+    @property
+    def github_scope_list(self) -> list[str]:
+        return [
+            scope for scope in re.split(r"[,\s]+", self.github_scopes.strip()) if scope
+        ]
+
+    @property
+    def auth_provider_name(self) -> str:
+        """Stable provider key stored next to the subject in the users table."""
+        return "github" if self.auth_mode == "github" else "dev"
+
+    @property
+    def allowed_hosts(self) -> list[str]:
+        hostname = urlparse(self.base_url).hostname
+        hosts = [hostname] if hostname else []
+        hosts.extend(
+            host.strip() for host in self.extra_allowed_hosts.split(",") if host.strip()
+        )
+        return list(dict.fromkeys(hosts))
