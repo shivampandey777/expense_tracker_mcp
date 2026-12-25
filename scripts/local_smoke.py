@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""End-to-end local smoke test: OAuth discovery, DCR, PKCE, token, MCP tool call.
+
+Usage:
+    uv run python scripts/local_smoke.py --base-url http://127.0.0.1:8000
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import hashlib
+import json
+import re
+import secrets
+import sys
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+from fastmcp import Client
+
+REDIRECT_URI = "http://127.0.0.1:9999/callback"
+
+
+def _header_param(header: str, name: str) -> str:
+    match = re.search(rf'{name}="([^"]+)"', header)
+    if match is None:
+        raise SystemExit(f"Missing {name} in WWW-Authenticate: {header!r}")
+    return match.group(1)
+
+
+def run_oauth_flow(base_url: str) -> str:
+    with httpx.Client(timeout=15, follow_redirects=False) as client:
+        health = client.get(f"{base_url}/healthz")
+        health.raise_for_status()
+        print("1. healthz:", health.json())
+
+        challenge = client.post(
+            f"{base_url}/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2026-07-28",
+                    "capabilities": {},
+                    "clientInfo": {"name": "local-smoke", "version": "1.0"},
+                },
+            },
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            },
+        )
+        if challenge.status_code != 401:
+            raise SystemExit(f"Expected 401 from /mcp, got {challenge.status_code}")
+        header = challenge.headers["www-authenticate"]
+        prm_url = _header_param(header, "resource_metadata")
+        print("2. unauthenticated /mcp -> 401; resource metadata:", prm_url)
+
+        prm = client.get(prm_url).json()
+        issuer = prm["authorization_servers"][0].rstrip("/")
+        metadata = client.get(f"{issuer}/.well-known/oauth-authorization-server").json()
+        print(
+            "3. discovered authorization server:",
+            metadata["issuer"],
+            "| PKCE:",
+            metadata["code_challenge_methods_supported"],
+        )
+
+        registration = client.post(
+            metadata["registration_endpoint"],
+            json={
+                "client_name": "local-smoke",
+                "redirect_uris": [REDIRECT_URI],
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "token_endpoint_auth_method": "none",
+            },
+        )
+        registration.raise_for_status()
+        client_id = registration.json()["client_id"]
+        print("4. dynamic client registration -> client_id:", client_id[:8] + "...")
+
+        verifier = secrets.token_urlsafe(64)
+        challenge_value = (
+            base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+            .rstrip(b"=")
+            .decode()
+        )
+        state = secrets.token_urlsafe(16)
+        authorize = client.get(
+            metadata["authorization_endpoint"],
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": REDIRECT_URI,
+                "code_challenge": challenge_value,
+                "code_challenge_method": "S256",
+                "state": state,
+                "resource": prm["resource"],
+            },
+        )
+        if authorize.status_code not in (302, 303, 307):
+            raise SystemExit(
+                f"Expected redirect from /authorize, got {authorize.status_code}: "
+                f"{authorize.text[:200]}"
+            )
+        callback = parse_qs(urlparse(authorize.headers["location"]).query)
+        if callback.get("state") != [state]:
+            raise SystemExit("OAuth state mismatch")
+        code = callback["code"][0]
+        print("5. authorization code issued (PKCE S256, state verified)")
+
+        token_response = client.post(
+            metadata["token_endpoint"],
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": REDIRECT_URI,
+                "client_id": client_id,
+                "code_verifier": verifier,
+                "resource": prm["resource"],
+            },
+        )
+        token_response.raise_for_status()
+        token_data = token_response.json()
+        print(
+            "6. token exchange -> access token issued; refresh token:",
+            bool(token_data.get("refresh_token")),
+        )
+        return str(token_data["access_token"])
+
+
+async def call_mcp(mcp_url: str, access_token: str) -> None:
+    async with Client(mcp_url, auth=access_token) as client:
+        tools = await client.list_tools()
+        print("7. tools/list:", [tool.name for tool in tools])
+        result = await client.call_tool("whoami", {})
+        if result.is_error:
+            raise SystemExit(f"whoami failed: {result.content}")
+        print("8. whoami:", json.dumps(result.structured_content, indent=2))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base-url",
+        default="http://127.0.0.1:8000",
+        help="Base URL of a locally running server (default: %(default)s)",
+    )
+    args = parser.parse_args()
+    base_url = args.base_url.rstrip("/")
+    access_token = run_oauth_flow(base_url)
+    asyncio.run(call_mcp(f"{base_url}/mcp", access_token))
+    print("\nLocal OAuth + MCP smoke test passed.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except httpx.HTTPError as exc:
+        print(f"Request failed: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
