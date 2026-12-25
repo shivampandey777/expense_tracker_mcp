@@ -55,7 +55,12 @@ Add these in Render → Environment. `PORT` is injected by Render automatically;
 | `HOST` | `0.0.0.0` |
 | `BASE_URL` | `https://<service>.onrender.com` (exact origin, no trailing slash) |
 | `STATELESS_HTTP` | `true` |
+| `TRUST_PROXY_HEADERS` | `true` on Render (per-IP limits use `X-Forwarded-For`); `false` locally |
 | `DEFAULT_CURRENCY` | `INR` (new users get Rs; they can switch to USD per user) |
+| `RATE_LIMIT_IP_PER_MINUTE` | `120` (optional; default shown) |
+| `RATE_LIMIT_USER_PER_MINUTE` | `60` (optional; default shown) |
+| `MAX_EXPENSES_PER_USER` | `10000` (optional; default shown) |
+| `MAX_EXPORT_ROWS` | `5000` (optional; default shown) |
 | `DATABASE_URL` | Neon pooled connection string |
 | `GITHUB_CLIENT_ID` | From step 3 |
 | `GITHUB_CLIENT_SECRET` | From step 3 |
@@ -65,7 +70,7 @@ Add these in Render → Environment. `PORT` is injected by Render automatically;
 | `OAUTH_STORE_TABLE` | `oauth_kv_store` |
 | `OAUTH_CLIENT_REGISTRATION_TTL_SECONDS` | `2592000` |
 
-Save and deploy. The start command runs `alembic upgrade head` first, creating `users`, `user_preferences`, and `expenses`; FastMCP auto-creates `oauth_kv_store` on first OAuth use.
+Save and deploy. The start command runs `alembic upgrade head` first, creating/migrating `users`, `user_preferences`, and `expenses`, the `expense_app` non-owner RLS role, and forced row-level security policies; FastMCP auto-creates `oauth_kv_store` on first OAuth use. Existing sessions keep working during the deploy because the connecting owner has `BYPASSRLS`; user-data queries switch to `expense_app` inside each transaction.
 
 ## 6. Verify before connecting Claude
 
@@ -84,6 +89,12 @@ Save and deploy. The start command runs `alembic upgrade head` first, creating `
 - [ ] Ask: "show my expenses" → list.
 - [ ] Ask: "use USD from now on" → `set_preferences(default_currency="USD")`; a new "spent 10 on coffee" is USD. Say "use INR" to switch back.
 - [ ] Restart the Render service and call `whoami` again: the session and data must survive.
+
+## Security operations
+
+- See [docs/SECURITY.md](../docs/SECURITY.md) for the RLS design, rate limits/quotas, privacy behavior, key-rotation procedures (`JWT_SIGNING_KEY`, `OAUTH_STORE_ENCRYPTION_KEY`, GitHub client secret, `DATABASE_URL`), security checklist, and free-tier usage.
+- Enable GitHub branch protection for `dev` and `main` (Settings → Branches) with required checks `CI / quality` and `CI / secret-scan`, no force pushes, and no direct pushes. This is a manual owner-only step.
+- CI runs `pip-audit` and `gitleaks` (v3) in addition to lint, format, mypy, and the Postgres-backed test suite.
 
 ## Guardrails
 

@@ -232,6 +232,8 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` â†’ `dev` â†
 
 **Branch:** `feature/phase-3-hardening`
 
+**Implementation status (2026-12-25):** Phase 3 implemented: migration `0003_rls_hardening` adds the non-owner `expense_app` role, forced RLS policies on `users`/`user_preferences`/`expenses`, and transaction-scoped `app.user_id`; services switch to the role after provisioning. Added per-IP and per-user rate limits, expense/export quotas, `export_expenses` and `delete_all_my_data` tools, JSON logs with sensitive-data redaction, CI `pip-audit` + `gitleaks`, and `docs/SECURITY.md` with key-rotation procedures and checklist. Only branch protection remains a manual GitHub-UI step.
+
 **Deliverables**
 - Row-level security with a non-owner app role and transaction-scoped user ID.
 - Rate limits and resource quotas per user and per IP; DCR TTL verified; abuse limits for the public endpoint.
