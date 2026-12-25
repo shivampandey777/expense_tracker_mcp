@@ -48,12 +48,16 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
 
     register_account_tools(
         mcp,
-        account_service=AccountService(session_factory),
+        account_service=AccountService(
+            session_factory, default_currency=settings.default_currency
+        ),
         provider=settings.auth_provider_name,
     )
     register_expense_tools(
         mcp,
-        expense_service=ExpenseService(session_factory),
+        expense_service=ExpenseService(
+            session_factory, default_currency=settings.default_currency
+        ),
         provider=settings.auth_provider_name,
     )
 

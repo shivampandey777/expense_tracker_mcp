@@ -132,6 +132,13 @@ def test_scopes_and_allowed_hosts_are_parsed() -> None:
     ]
 
 
+def test_default_currency_defaults_to_inr_and_is_configurable() -> None:
+    assert make_settings().default_currency == "INR"
+    assert make_settings(default_currency="usd").default_currency == "USD"
+    with pytest.raises(ValidationError, match="Unknown ISO 4217 currency code"):
+        make_settings(default_currency="ZZZ")
+
+
 def test_secrets_are_masked_in_representations() -> None:
     settings = make_settings(**github_overrides(github_client_secret="super-secret"))
     assert "super-secret" not in repr(settings)

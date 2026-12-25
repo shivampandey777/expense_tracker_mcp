@@ -19,7 +19,7 @@ from ..domain.dates import (
     validate_date_range,
     validate_occurred_on,
 )
-from ..domain.errors import NotFoundError, PreferenceRequiredError, ValidationError
+from ..domain.errors import NotFoundError, ValidationError
 from ..domain.models import (
     ExpenseCursor,
     ExpenseDraft,
@@ -91,8 +91,14 @@ class DeleteExpenseOut(BaseModel):
 
 
 class ExpenseService:
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        *,
+        default_currency: str = "INR",
+    ) -> None:
         self._session_factory = session_factory
+        self._default_currency = normalize_currency(default_currency)
 
     async def add_expense(
         self,
@@ -111,15 +117,12 @@ class ExpenseService:
         async with self._session_factory() as session, session.begin():
             user = await get_or_create_user(session, identity)
             preferences = await get_preferences(session, user.id)
-            effective_currency = currency or (
-                preferences.default_currency if preferences is not None else None
+            profile_currency = (
+                preferences.default_currency
+                if preferences is not None and preferences.default_currency
+                else self._default_currency
             )
-            if effective_currency is None:
-                raise PreferenceRequiredError(
-                    "No default currency is set. Ask the user which currency they use "
-                    "and call set_preferences(default_currency=...), or pass currency "
-                    "explicitly."
-                )
+            effective_currency = currency or profile_currency
             normalized_currency = normalize_currency(effective_currency)
             amount_minor = parse_amount_to_minor(amount, normalized_currency)
 

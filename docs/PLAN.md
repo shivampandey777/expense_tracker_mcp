@@ -156,7 +156,7 @@ Natural language stays in Claude. Tools are small, typed, validated operations w
 | Tool | Phase | Notes |
 | --- | --- | --- |
 | `get_profile` / `set_preferences` | 2 | Default currency, timezone |
-| `add_expense(amount, currency?, category, occurred_on?, note?, client_request_id?)` | 2 | Defaults currency/timezone from profile; validates decimals for the currency |
+| `add_expense(amount, currency?, category, occurred_on?, note?, client_request_id?)` | 2 | Currency defaults to the user's profile, falling back to deployment `DEFAULT_CURRENCY` (INR); validates decimals for the currency |
 | `list_expenses(from?, to?, category?, limit?, cursor?)` | 2 | Paginated, newest first, max 50 per page |
 | `get_spending_summary(from, to, group_by?)` | 2 | Totals by category/period, per currency |
 | `update_expense(id, ...)` | 2 | Partial update, ownership enforced |
@@ -214,7 +214,7 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` â†’ `dev` â†
 
 **Branch:** `feature/phase-2-expense-mvp`
 
-**Implementation status (2026-12-25):** expense MVP implemented and verified locally through MCP OAuth E2E tests: preferences, add/list/summary/update/delete, cursor pagination, idempotency, validation, mixed-currency summaries, and cross-user isolation. The manual Claude desktop/mobile pass remains pending because the connector is not deployed yet.
+**Implementation status (2026-12-25):** expense MVP implemented and verified locally through MCP OAuth E2E tests: preferences, add/list/summary/update/delete, cursor pagination, idempotency, validation, mixed-currency summaries, and cross-user isolation. New users default to INR (Rs) via `DEFAULT_CURRENCY=INR` and can switch their own currency (e.g. USD) through `set_preferences`. The manual Claude desktop/mobile pass remains pending because the connector is not deployed yet.
 
 **Deliverables**
 - Schema and migrations for `user_preferences` and `expenses`; repository with mandatory `user_id` scope.
@@ -374,7 +374,7 @@ For each phase:
 2. Does CIMD or DCR get negotiated with Claude in practice? Both are enabled; record the actual flow in the Phase 1 notes.
 3. Does `required_scopes=["read:user"]` pass FastMCP's GitHub scope verification, or is the default `user` scope needed?
 4. Is `stateless_http=True` fully compatible with FastMCP's OAuth provider and Claude's Streamable HTTP client?
-5. Which default categories/currencies should ship in Phase 2? Currency must come from user preference, not a hard-coded assumption.
+5. Which default categories should ship in Phase 2? (Default currency is decided: deployment default `INR` via `DEFAULT_CURRENCY`, always overridable per user via `set_preferences`, e.g. USD.)
 6. Does Neon's pooled connection string work cleanly with asyncpg prepared statements and FastMCP's `PostgreSQLStore`, or should the app use the direct endpoint with a small pool? Verify both in Phase 1.
 
 ---

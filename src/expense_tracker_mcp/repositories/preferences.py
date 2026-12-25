@@ -39,4 +39,8 @@ async def save_preferences(
         },
     ).returning(UserPreference)
     result = await session.execute(upsert_statement)
-    return result.scalar_one()
+    preferences = result.scalar_one()
+    # The caller may already have loaded this row in the same session; refresh so
+    # the returned ORM object reflects the UPDATE rather than the stale identity map.
+    await session.refresh(preferences)
+    return preferences

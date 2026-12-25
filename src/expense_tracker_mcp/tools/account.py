@@ -34,7 +34,8 @@ def register_account_tools(
         """Return the signed-in user's default currency and timezone.
 
         Use this when you need to know which currency or timezone the user prefers.
-        A null default_currency means the user has not chosen one yet.
+        New users start with the deployment default currency (INR) and UTC, and can
+        change either with set_preferences.
         """
         identity = get_current_identity(provider=provider)
         with tool_errors():
@@ -64,9 +65,10 @@ def register_account_tools(
     ) -> ProfileOut:
         """Save the signed-in user's default currency and/or timezone.
 
-        Call this when the user tells you their currency or timezone, or when
-        add_expense reports that no default currency is set. Fields left out are
-        unchanged; provide at least one field. This affects only the signed-in user.
+        Call this when the user says they want a different currency (for example
+        USD instead of the INR default) or gives their timezone. Fields left out
+        are unchanged; provide at least one field. This affects only the signed-in
+        user.
         """
         identity = get_current_identity(provider=provider)
         with tool_errors():
