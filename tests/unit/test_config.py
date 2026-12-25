@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from cryptography.fernet import Fernet
+from pydantic import ValidationError
+
+from expense_tracker_mcp.config import Settings
+
+DB_URL = "postgresql://user:pass@db.example.com/expense?sslmode=require"
+
+
+def make_settings(**overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "environment": "development",
+        "auth_mode": "dev",
+        "base_url": "http://127.0.0.1:8000",
+        "database_url": DB_URL,
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)
+
+
+def github_overrides(**overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "environment": "production",
+        "auth_mode": "github",
+        "base_url": "https://expense-mcp.onrender.com",
+        "github_client_id": "client-id",
+        "github_client_secret": "client-secret",
+        "jwt_signing_key": "j" * 48,
+        "oauth_store_encryption_key": Fernet.generate_key().decode(),
+    }
+    values.update(overrides)
+    return values
+
+
+def test_dev_settings_are_valid_on_loopback() -> None:
+    settings = make_settings()
+    assert settings.auth_provider_name == "dev"
+    assert settings.port == 8000
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"environment": "production", "base_url": "https://example.onrender.com"},
+        {"environment": "development", "base_url": "https://example.onrender.com"},
+        {"environment": "test", "base_url": "http://0.0.0.0:8000"},
+        {"environment": "development", "host": "0.0.0.0"},
+        {"environment": "development", "host": "::"},
+    ],
+)
+def test_dev_mode_is_rejected_outside_loopback_or_in_production(
+    overrides: dict[str, Any],
+) -> None:
+    with pytest.raises(ValidationError, match="AUTH_MODE=dev"):
+        make_settings(**overrides)
+
+
+def test_github_mode_requires_all_secrets() -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        make_settings(environment="production", auth_mode="github")
+    message = str(exc_info.value)
+    for name in (
+        "GITHUB_CLIENT_ID",
+        "GITHUB_CLIENT_SECRET",
+        "JWT_SIGNING_KEY",
+        "OAUTH_STORE_ENCRYPTION_KEY",
+    ):
+        assert name in message
+
+
+def test_github_mode_rejects_short_jwt_key() -> None:
+    with pytest.raises(ValidationError, match="at least 32"):
+        make_settings(**github_overrides(jwt_signing_key="too-short"))
+
+
+def test_github_mode_rejects_invalid_fernet_key() -> None:
+    with pytest.raises(ValidationError, match="Fernet key"):
+        make_settings(**github_overrides(oauth_store_encryption_key="not-a-fernet-key"))
+
+
+def test_github_mode_rejects_non_https_production_url() -> None:
+    with pytest.raises(ValidationError, match="https://"):
+        make_settings(**github_overrides(base_url="http://expense-mcp.onrender.com"))
+
+
+def test_github_mode_accepts_valid_production_settings() -> None:
+    settings = make_settings(**github_overrides())
+    assert settings.auth_provider_name == "github"
+    assert settings.github_scope_list == ["read:user"]
+    assert settings.allowed_hosts == ["expense-mcp.onrender.com"]
+
+
+def test_database_url_forms_are_derived_correctly() -> None:
+    settings = make_settings(port=8765, base_url="http://127.0.0.1:8765/")
+    assert settings.base_url == "http://127.0.0.1:8765"
+    assert settings.sqlalchemy_database_url == (
+        "postgresql+asyncpg://user:pass@db.example.com/expense?sslmode=require"
+    )
+    assert settings.asyncpg_database_url == DB_URL
+
+    already_asyncpg = make_settings(
+        database_url="postgresql+asyncpg://user:pass@db.example.com/expense"
+    )
+    assert already_asyncpg.sqlalchemy_database_url.startswith("postgresql+asyncpg://")
+    assert already_asyncpg.asyncpg_database_url.startswith("postgresql://")
+
+    postgres_scheme = make_settings(database_url="postgres://u@h/db")
+    assert postgres_scheme.sqlalchemy_database_url == "postgresql+asyncpg://u@h/db"
+    assert postgres_scheme.asyncpg_database_url == "postgresql://u@h/db"
+
+
+def test_database_url_scheme_is_validated() -> None:
+    with pytest.raises(ValidationError, match="DATABASE_URL"):
+        make_settings(database_url="mysql://user:pass@localhost/db")
+
+
+def test_scopes_and_allowed_hosts_are_parsed() -> None:
+    settings = make_settings(
+        **github_overrides(
+            github_scopes="read:user, user:email",
+            extra_allowed_hosts="mcp.example.com, expense-mcp.onrender.com",
+        )
+    )
+    assert settings.github_scope_list == ["read:user", "user:email"]
+    assert settings.allowed_hosts == [
+        "expense-mcp.onrender.com",
+        "mcp.example.com",
+    ]
+
+
+def test_secrets_are_masked_in_representations() -> None:
+    settings = make_settings(**github_overrides(github_client_secret="super-secret"))
+    assert "super-secret" not in repr(settings)
+    assert "super-secret" not in str(settings)
