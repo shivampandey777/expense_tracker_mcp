@@ -1,0 +1,270 @@
+"""Thin MCP expense tools. Caller identity never comes from tool arguments."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from decimal import Decimal
+from typing import Annotated
+
+from fastmcp import FastMCP
+from pydantic import Field
+
+from ..auth.identity import get_current_identity
+from ..services.expenses import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    DeleteExpenseOut,
+    ExpenseListOut,
+    ExpenseOut,
+    ExpenseService,
+    GroupBy,
+    SpendingSummaryOut,
+)
+from .common import tool_errors
+
+
+def register_expense_tools(
+    mcp: FastMCP,
+    *,
+    expense_service: ExpenseService,
+    provider: str,
+) -> None:
+    @mcp.tool
+    async def add_expense(
+        amount: Annotated[
+            Decimal,
+            Field(
+                description=(
+                    "Positive amount in major units, e.g. 180 or 12.50. Precision "
+                    "must fit the currency (2 decimals for USD/INR, 0 for JPY, "
+                    "3 for KWD). Do not pass paise/cents."
+                )
+            ),
+        ],
+        category: Annotated[
+            str,
+            Field(
+                description=(
+                    "Spending category, e.g. food, transport, bills, shopping, "
+                    "health, entertainment, other. Stored normalized to lowercase."
+                )
+            ),
+        ],
+        currency: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Three-letter ISO 4217 currency code, e.g. INR or USD. Omit "
+                    "to use the user's default currency."
+                )
+            ),
+        ] = None,
+        occurred_on: Annotated[
+            date | None,
+            Field(
+                description=(
+                    "Date the expense happened, as YYYY-MM-DD. Omit for today in "
+                    "the user's timezone."
+                )
+            ),
+        ] = None,
+        note: Annotated[
+            str | None,
+            Field(description="Optional short note, e.g. 'lunch with team'."),
+        ] = None,
+        client_request_id: Annotated[
+            uuid.UUID | None,
+            Field(
+                description=(
+                    "Optional unique UUID for retry safety. Reusing the same value "
+                    "for the same add returns the original expense instead of "
+                    "creating a duplicate."
+                )
+            ),
+        ] = None,
+    ) -> ExpenseOut:
+        """Record one expense for the signed-in user.
+
+        Use for natural-language statements like "spent 180 on coffee yesterday".
+        The signed-in user is taken from the OAuth token, never from arguments.
+        If no default currency is set and currency is omitted, ask the user which
+        currency they use and call set_preferences first.
+        """
+        identity = get_current_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.add_expense(
+                identity,
+                amount=amount,
+                category=category,
+                currency=currency,
+                occurred_on=occurred_on,
+                note=note,
+                client_request_id=client_request_id,
+            )
+
+    @mcp.tool
+    async def list_expenses(
+        from_date: Annotated[
+            date | None,
+            Field(description="Inclusive start date, YYYY-MM-DD."),
+        ] = None,
+        to_date: Annotated[
+            date | None,
+            Field(description="Inclusive end date, YYYY-MM-DD."),
+        ] = None,
+        category: Annotated[
+            str | None,
+            Field(description="Optional category filter, e.g. food."),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(
+                ge=1,
+                le=MAX_PAGE_SIZE,
+                description=(
+                    f"Page size, 1-{MAX_PAGE_SIZE} (default {DEFAULT_PAGE_SIZE})."
+                ),
+            ),
+        ] = DEFAULT_PAGE_SIZE,
+        cursor: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "next_cursor from a previous list_expenses call. Reuse the same "
+                    "filters when fetching the next page."
+                )
+            ),
+        ] = None,
+    ) -> ExpenseListOut:
+        """List the signed-in user's expenses, newest first.
+
+        Returns items and next_cursor; pass next_cursor back to fetch the next
+        page. Dates are inclusive. Never combines users' data.
+        """
+        identity = get_current_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.list_expenses(
+                identity,
+                from_date=from_date,
+                to_date=to_date,
+                category=category,
+                limit=limit,
+                cursor=cursor,
+            )
+
+    @mcp.tool
+    async def get_spending_summary(
+        from_date: Annotated[
+            date | None,
+            Field(
+                description=(
+                    "Inclusive start date, YYYY-MM-DD. Omit with to_date to get "
+                    "the current month through today."
+                )
+            ),
+        ] = None,
+        to_date: Annotated[
+            date | None,
+            Field(description="Inclusive end date, YYYY-MM-DD. Omit for today."),
+        ] = None,
+        group_by: Annotated[
+            GroupBy,
+            Field(
+                description=(
+                    "Breakdown dimension: 'category' (default), 'day', or 'month'."
+                )
+            ),
+        ] = "category",
+    ) -> SpendingSummaryOut:
+        """Summarize the signed-in user's spending over a date range.
+
+        Use for questions like "how much did I spend on food this month?".
+        Defaults to the current month through today in the user's timezone; if only
+        from_date is given, ends today; if only to_date is given, starts on the
+        first day of that month. Results are grouped per currency and are never
+        summed across currencies; use totals_by_currency for overall totals.
+        """
+        identity = get_current_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.get_spending_summary(
+                identity,
+                from_date=from_date,
+                to_date=to_date,
+                group_by=group_by,
+            )
+
+    @mcp.tool
+    async def update_expense(
+        expense_id: Annotated[
+            uuid.UUID,
+            Field(description="Expense id returned by add_expense or list_expenses."),
+        ],
+        amount: Annotated[
+            Decimal | None,
+            Field(
+                description=(
+                    "New positive amount in major units. Required if you change "
+                    "currency; amounts are never converted automatically."
+                )
+            ),
+        ] = None,
+        currency: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "New ISO 4217 currency code. Must be accompanied by amount when "
+                    "it differs from the expense's current currency."
+                )
+            ),
+        ] = None,
+        category: Annotated[
+            str | None,
+            Field(description="New category; stored normalized to lowercase."),
+        ] = None,
+        occurred_on: Annotated[
+            date | None,
+            Field(description="New expense date, YYYY-MM-DD."),
+        ] = None,
+        note: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "New note. Pass an empty string to clear the note; omit the "
+                    "field to leave it unchanged."
+                )
+            ),
+        ] = None,
+    ) -> ExpenseOut:
+        """Update one expense owned by the signed-in user.
+
+        Only provided fields change. Confirm the correction with the user before
+        calling. If the expense does not exist for this user, returns not found.
+        """
+        identity = get_current_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.update_expense(
+                identity,
+                expense_id=expense_id,
+                amount=amount,
+                currency=currency,
+                category=category,
+                occurred_on=occurred_on,
+                note=note,
+            )
+
+    @mcp.tool
+    async def delete_expense(
+        expense_id: Annotated[
+            uuid.UUID,
+            Field(description="Expense id returned by add_expense or list_expenses."),
+        ],
+    ) -> DeleteExpenseOut:
+        """Permanently delete one expense owned by the signed-in user.
+
+        Always confirm which expense the user wants deleted before calling. The
+        deletion cannot be undone.
+        """
+        identity = get_current_identity(provider=provider)
+        with tool_errors():
+            return await expense_service.delete_expense(identity, expense_id=expense_id)

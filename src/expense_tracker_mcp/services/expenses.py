@@ -1,0 +1,349 @@
+"""Expense use cases: validation, ownership scoping, summaries, pagination."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from ..auth.identity import UserIdentity
+from ..db.models import Expense
+from ..domain.dates import (
+    MAX_SUMMARY_RANGE_DAYS,
+    month_start,
+    today_in_timezone,
+    validate_date_range,
+    validate_occurred_on,
+)
+from ..domain.errors import NotFoundError, PreferenceRequiredError, ValidationError
+from ..domain.models import (
+    ExpenseCursor,
+    ExpenseDraft,
+    decode_cursor,
+    encode_cursor,
+    normalize_category,
+    normalize_note,
+)
+from ..domain.money import format_minor, normalize_currency, parse_amount_to_minor
+from ..repositories.expenses import (
+    aggregate_by_category,
+    aggregate_by_period,
+    create_expense,
+    delete_expense,
+    get_expense,
+    list_expenses,
+)
+from ..repositories.preferences import get_preferences
+from ..repositories.users import get_or_create_user
+
+GroupBy = Literal["category", "day", "month"]
+DEFAULT_PAGE_SIZE = 20
+MAX_PAGE_SIZE = 50
+
+
+class ExpenseOut(BaseModel):
+    id: str
+    amount: str
+    currency: str
+    category: str
+    note: str | None
+    occurred_on: date
+
+    @classmethod
+    def from_expense(cls, expense: Expense) -> ExpenseOut:
+        return cls(
+            id=str(expense.id),
+            amount=format_minor(expense.amount_minor, expense.currency),
+            currency=expense.currency,
+            category=expense.category,
+            note=expense.note,
+            occurred_on=expense.occurred_on,
+        )
+
+
+class ExpenseListOut(BaseModel):
+    items: list[ExpenseOut]
+    next_cursor: str | None
+
+
+class SpendingBucketOut(BaseModel):
+    key: str
+    currency: str
+    total: str
+    count: int
+
+
+class SpendingSummaryOut(BaseModel):
+    from_date: date
+    to_date: date
+    group_by: GroupBy
+    buckets: list[SpendingBucketOut]
+    totals_by_currency: dict[str, str]
+
+
+class DeleteExpenseOut(BaseModel):
+    deleted: bool
+    expense_id: str
+
+
+class ExpenseService:
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def add_expense(
+        self,
+        identity: UserIdentity,
+        *,
+        amount: Decimal,
+        category: str,
+        currency: str | None = None,
+        occurred_on: date | None = None,
+        note: str | None = None,
+        client_request_id: uuid.UUID | None = None,
+    ) -> ExpenseOut:
+        normalized_category = normalize_category(category)
+        normalized_note = normalize_note(note)
+
+        async with self._session_factory() as session, session.begin():
+            user = await get_or_create_user(session, identity)
+            preferences = await get_preferences(session, user.id)
+            effective_currency = currency or (
+                preferences.default_currency if preferences is not None else None
+            )
+            if effective_currency is None:
+                raise PreferenceRequiredError(
+                    "No default currency is set. Ask the user which currency they use "
+                    "and call set_preferences(default_currency=...), or pass currency "
+                    "explicitly."
+                )
+            normalized_currency = normalize_currency(effective_currency)
+            amount_minor = parse_amount_to_minor(amount, normalized_currency)
+
+            if occurred_on is None:
+                timezone = preferences.timezone if preferences is not None else "UTC"
+                occurred_on = today_in_timezone(timezone)
+            else:
+                validate_occurred_on(occurred_on)
+
+            draft = ExpenseDraft(
+                amount_minor=amount_minor,
+                currency=normalized_currency,
+                category=normalized_category,
+                note=normalized_note,
+                occurred_on=occurred_on,
+                client_request_id=client_request_id,
+            )
+            expense, _created = await create_expense(session, user.id, draft)
+            return ExpenseOut.from_expense(expense)
+
+    async def list_expenses(
+        self,
+        identity: UserIdentity,
+        *,
+        from_date: date | None = None,
+        to_date: date | None = None,
+        category: str | None = None,
+        limit: int = DEFAULT_PAGE_SIZE,
+        cursor: str | None = None,
+    ) -> ExpenseListOut:
+        if limit < 1 or limit > MAX_PAGE_SIZE:
+            raise ValidationError(f"limit must be between 1 and {MAX_PAGE_SIZE}")
+        if from_date is not None and to_date is not None:
+            validate_date_range(from_date, to_date)
+        normalized_category = (
+            normalize_category(category) if category is not None else None
+        )
+        parsed_cursor = decode_cursor(cursor) if cursor is not None else None
+
+        async with self._session_factory() as session, session.begin():
+            user = await get_or_create_user(session, identity)
+            rows = await list_expenses(
+                session,
+                user.id,
+                from_date=from_date,
+                to_date=to_date,
+                category=normalized_category,
+                limit=limit + 1,
+                cursor=parsed_cursor,
+            )
+            has_more = len(rows) > limit
+            page = rows[:limit]
+            next_cursor = (
+                encode_cursor(ExpenseCursor(page[-1].occurred_on, page[-1].id))
+                if has_more and page
+                else None
+            )
+            return ExpenseListOut(
+                items=[ExpenseOut.from_expense(expense) for expense in page],
+                next_cursor=next_cursor,
+            )
+
+    async def get_spending_summary(
+        self,
+        identity: UserIdentity,
+        *,
+        from_date: date | None = None,
+        to_date: date | None = None,
+        group_by: GroupBy = "category",
+    ) -> SpendingSummaryOut:
+        if group_by not in ("category", "day", "month"):
+            raise ValidationError("group_by must be one of: category, day, month")
+
+        async with self._session_factory() as session, session.begin():
+            user = await get_or_create_user(session, identity)
+            preferences = await get_preferences(session, user.id)
+            timezone = preferences.timezone if preferences is not None else "UTC"
+            today = today_in_timezone(timezone)
+
+            effective_to = to_date if to_date is not None else today
+            effective_from = (
+                from_date if from_date is not None else month_start(effective_to)
+            )
+            validate_date_range(effective_from, effective_to)
+            span_days = (effective_to - effective_from).days
+            if span_days > MAX_SUMMARY_RANGE_DAYS:
+                raise ValidationError(
+                    f"Summary range must be at most {MAX_SUMMARY_RANGE_DAYS} days"
+                )
+
+            totals_minor: dict[str, int] = {}
+            buckets: list[SpendingBucketOut] = []
+
+            if group_by == "category":
+                category_rows = await aggregate_by_category(
+                    session,
+                    user.id,
+                    from_date=effective_from,
+                    to_date=effective_to,
+                )
+                for key, currency, total_minor, count in category_rows:
+                    totals_minor[currency] = totals_minor.get(currency, 0) + total_minor
+                    buckets.append(
+                        SpendingBucketOut(
+                            key=key,
+                            currency=currency,
+                            total=format_minor(total_minor, currency),
+                            count=count,
+                        )
+                    )
+            else:
+                period_rows = await aggregate_by_period(
+                    session,
+                    user.id,
+                    from_date=effective_from,
+                    to_date=effective_to,
+                    group_by=group_by,
+                )
+                for period, currency, total_minor, count in period_rows:
+                    totals_minor[currency] = totals_minor.get(currency, 0) + total_minor
+                    key = (
+                        period.isoformat()
+                        if group_by == "day"
+                        else period.strftime("%Y-%m")
+                    )
+                    buckets.append(
+                        SpendingBucketOut(
+                            key=key,
+                            currency=currency,
+                            total=format_minor(total_minor, currency),
+                            count=count,
+                        )
+                    )
+
+            return SpendingSummaryOut(
+                from_date=effective_from,
+                to_date=effective_to,
+                group_by=group_by,
+                buckets=buckets,
+                totals_by_currency={
+                    currency: format_minor(total_minor, currency)
+                    for currency, total_minor in sorted(totals_minor.items())
+                },
+            )
+
+    async def update_expense(
+        self,
+        identity: UserIdentity,
+        *,
+        expense_id: uuid.UUID,
+        amount: Decimal | None = None,
+        currency: str | None = None,
+        category: str | None = None,
+        occurred_on: date | None = None,
+        note: str | None = None,
+    ) -> ExpenseOut:
+        if (
+            amount is None
+            and currency is None
+            and category is None
+            and occurred_on is None
+            and note is None
+        ):
+            raise ValidationError(
+                "Provide at least one field to update: amount, currency, "
+                "category, occurred_on, or note"
+            )
+
+        normalized_category = (
+            normalize_category(category) if category is not None else None
+        )
+        normalized_note = normalize_note(note) if note is not None else None
+        validated_date = (
+            validate_occurred_on(occurred_on) if occurred_on is not None else None
+        )
+        requested_currency = (
+            normalize_currency(currency) if currency is not None else None
+        )
+
+        async with self._session_factory() as session, session.begin():
+            user = await get_or_create_user(session, identity)
+            expense = await get_expense(session, user.id, expense_id)
+            if expense is None:
+                raise NotFoundError("Expense not found")
+
+            final_currency = (
+                requested_currency
+                if requested_currency is not None
+                else expense.currency
+            )
+            if (
+                requested_currency is not None
+                and requested_currency != expense.currency
+                and amount is None
+            ):
+                raise ValidationError(
+                    "Changing currency requires amount to be provided as well; "
+                    "amounts are not converted automatically"
+                )
+
+            if amount is not None:
+                final_amount_minor = parse_amount_to_minor(amount, final_currency)
+            else:
+                final_amount_minor = expense.amount_minor
+
+            expense.amount_minor = final_amount_minor
+            expense.currency = final_currency
+            if normalized_category is not None:
+                expense.category = normalized_category
+            if validated_date is not None:
+                expense.occurred_on = validated_date
+            if note is not None:
+                expense.note = normalized_note
+
+            await session.flush()
+            await session.refresh(expense)
+            return ExpenseOut.from_expense(expense)
+
+    async def delete_expense(
+        self, identity: UserIdentity, *, expense_id: uuid.UUID
+    ) -> DeleteExpenseOut:
+        async with self._session_factory() as session, session.begin():
+            user = await get_or_create_user(session, identity)
+            deleted = await delete_expense(session, user.id, expense_id)
+            if not deleted:
+                raise NotFoundError("Expense not found")
+            return DeleteExpenseOut(deleted=True, expense_id=str(expense_id))
