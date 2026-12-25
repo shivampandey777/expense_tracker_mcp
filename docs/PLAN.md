@@ -196,6 +196,7 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` → `dev` �
 **Deliverables**
 - FastMCP app with `/mcp` (Streamable HTTP) and `/healthz`.
 - `GitHubProvider` configured with `PostgreSQLStore` + `FernetEncryptionWrapper`, explicit JWT signing key, registration TTL, CIMD + DCR enabled.
+- FastMCP host/origin protection configured with the deployed Render hostname (after confirming Claude's requests pass it).
 - Alembic migrations for `users` and OAuth storage; a `whoami`-style tool that returns only the caller's own user row.
 - Personal GitHub OAuth Apps: one dev, one production (separate callback URLs).
 - Neon projects/branches for dev and production; Render dev + production services.
@@ -307,6 +308,7 @@ feature         ●──●──●            ●───●───●    
 
 - [ ] Every tool derives identity only from the validated token `sub`; no `user_id` argument exists.
 - [ ] `/mcp` rejects requests without a valid token; health and OAuth discovery are the only public surfaces.
+- [ ] Host/origin protection is enabled for the public hostname; requests with unexpected `Host`/`Origin` headers are rejected.
 - [ ] OAuth JWT signing key and Fernet key are separate, high-entropy, stored only in Render env vars.
 - [ ] OAuth client records and upstream tokens are encrypted in Postgres; logs never include tokens, codes, or secrets.
 - [ ] GitHub OAuth scope is least privilege; no repo or email scope.
@@ -332,7 +334,7 @@ For each phase:
 4. Merge to `dev`, deploy dev, and run the manual Claude E2E script.
 5. Open `dev` → `main` release PR with the E2E result, then merge and tag.
 
-**Phase 0 self-review (2026-12-25):** plan checked against all stated requirements; sources verified; independent review pass requested and findings addressed before merge.
+**Phase 0 self-review (2026-12-25):** plan checked against all stated requirements; every cited source URL returned HTTP 200; lockfile, build, YAML, and local links checked; merge waits for owner approval of this document.
 
 ---
 
