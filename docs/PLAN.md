@@ -193,6 +193,8 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` â†’ `dev` â†
 
 **Branch:** `feature/phase-1-oauth-skeleton`
 
+**Implementation status (2026-12-25):** local skeleton implemented and verified against local Postgres: `whoami` tool, Alembic `users` migration, FastMCP `GitHubProvider` wiring with encrypted Postgres OAuth storage, loopback-only `AUTH_MODE=dev` OAuth provider for local testing, host/origin guard, tests, and `scripts/local_smoke.py`. Remaining exit criteria require personal Render/Neon/GitHub OAuth App logins.
+
 **Deliverables**
 - FastMCP app with `/mcp` (Streamable HTTP) and `/healthz`.
 - `GitHubProvider` configured with `PostgreSQLStore` + `FernetEncryptionWrapper`, explicit JWT signing key, registration TTL, CIMD + DCR enabled.

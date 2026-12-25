@@ -2,24 +2,101 @@
 
 Track personal expenses in natural language from Claude (web, desktop, and mobile) over a remote MCP server, with GitHub OAuth and isolated per-user data.
 
-**Status:** Phase 0 — research, plan, repository setup, and production folder structure complete. No application code is written yet; implementation starts in Phase 1 after plan review.
+**Status:** Phase 1 — deployable OAuth skeleton implemented and runnable locally. Cloud deployment (Render + Neon + GitHub OAuth App) is pending personal account credentials.
+
+## Run locally (no GitHub credentials needed)
+
+Local mode uses a **loopback-only OAuth provider** that runs the real discovery → DCR → PKCE → token flow and auto-approves sign-in as one configured dev user. `Settings` refuses to start `AUTH_MODE=dev` in production or on a non-loopback URL.
+
+**Requirements:** Python 3.11+, [uv](https://docs.astral.sh/uv/), and PostgreSQL (Docker via `compose.yaml`, or a local server).
+
+1. Start Postgres and create the databases:
+
+   ```bash
+   cp .env.example .env
+   # In .env set: ENVIRONMENT=development, AUTH_MODE=dev,
+   # BASE_URL=http://127.0.0.1:8000, PORT=8000,
+   # DATABASE_URL=postgresql://expense:expense@127.0.0.1:5432/expense_tracker
+   docker compose up -d db
+   docker compose exec db createdb -U expense expense_tracker_test
+   ```
+
+2. Install, migrate, and start the server:
+
+   ```bash
+   uv sync
+   uv run alembic upgrade head
+   uv run python -m expense_tracker_mcp
+   ```
+
+3. In a second terminal, run the full OAuth + MCP smoke test:
+
+   ```bash
+   uv run python scripts/local_smoke.py --base-url http://127.0.0.1:8000
+   ```
+
+   It checks `/healthz`, receives the `401` OAuth challenge on `/mcp`, discovers metadata, registers a client, completes PKCE authorization and token exchange, lists tools, and calls `whoami`.
+
+If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the same `--base-url` to the smoke script.
+
+### Endpoints in local mode
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /healthz` | Public liveness + database connectivity check |
+| `POST /mcp` | Protected Streamable HTTP MCP endpoint (Bearer token required) |
+| `/.well-known/oauth-protected-resource/mcp` | Protected Resource Metadata |
+| `/.well-known/oauth-authorization-server` | OAuth authorization server metadata |
+| `/register`, `/authorize`, `/token`, `/revoke` | OAuth 2.1 endpoints (PKCE S256; DCR enabled) |
+
+The only tool in this phase is `whoami`, which resolves the caller from the verified token and provisions one `users` row. Tool arguments never include a user ID.
+
+## Production auth (GitHub OAuth)
+
+Set `ENVIRONMENT=production`, `AUTH_MODE=github`, and provide the GitHub OAuth App credentials and auth secrets listed in `.env.example`. The app then uses FastMCP's `GitHubProvider` with:
+
+- CIMD and DCR enabled, consent screen required, dynamic-client registration TTL;
+- OAuth clients, state, and upstream tokens stored in Postgres and encrypted with a Fernet key separate from the JWT signing key;
+- strict Host/Origin protection for the public hostname.
+
+See [deploy/README.md](deploy/README.md) for the personal-account setup checklist.
+
+## Development commands
+
+| Command | What it does |
+| --- | --- |
+| `make lint` | `ruff check` + format check |
+| `make typecheck` | `mypy src` |
+| `make test` | `pytest` against `TEST_DATABASE_URL` (defaults to the Docker Postgres test database) |
+| `make check` | lint, type check, lockfile check, package build |
+| `make migrate` | `alembic upgrade head` |
+| `make smoke` | local OAuth + MCP smoke test against `SMOKE_URL` |
+
+To run tests with the Docker database (the default test URL):
+
+```bash
+make db-up test-db
+uv run pytest
+```
+
+With any other Postgres instance, set `TEST_DATABASE_URL` to an empty test database, for example `TEST_DATABASE_URL=postgresql://expense@127.0.0.1:55432/expense_tracker_test uv run pytest`.
+
+## Read the plan first
+
+- [Research and phased delivery plan](docs/PLAN.md) — architecture, OAuth flow, free-tier limits, data isolation, phases, test plan, and review gates.
+- [Project structure](docs/PROJECT_STRUCTURE.md) — folder layout, layer boundaries, and conventions.
+- [ADR 0001: Free stack](docs/adr/0001-free-stack.md) — why FastMCP + Render + Neon + GitHub OAuth.
+- [Deployment checklist](deploy/README.md) — personal-account setup steps for Render, Neon, and GitHub OAuth.
 
 ## Planned stack (100% free tiers)
 
 | Layer | Choice |
 | --- | --- |
 | MCP server | Python 3.11+, FastMCP 4 (Streamable HTTP at `/mcp`) |
-| Auth | FastMCP `GitHubProvider` OAuth proxy (CIMD + DCR), GitHub OAuth App |
+| Auth | FastMCP `GitHubProvider` OAuth proxy (CIMD + DCR) in production; loopback dev provider locally |
 | Data + OAuth state | Neon Free Postgres |
 | Hosting | Render Free Web Service (HTTPS on port 443) |
 | CI | GitHub Actions (public repository) |
-
-## Read the plan first
-
-- [Research and phased delivery plan](docs/PLAN.md) — architecture, OAuth flow, free-tier limits, data isolation, phases, test plan, and review gates.
-- [Project structure](docs/PROJECT_STRUCTURE.md) — production folder layout, layer boundaries, and conventions.
-- [ADR 0001: Free stack](docs/adr/0001-free-stack.md) — why FastMCP + Render + Neon + GitHub OAuth.
-- [Deployment checklist](deploy/README.md) — personal-account setup steps for Phase 1.
 
 ## Repository workflow
 
@@ -27,7 +104,7 @@ Track personal expenses in natural language from Claude (web, desktop, and mobil
 - `dev` — integration branch.
 - `feature/<phase-name>` — one branch per phase, cut from `dev`.
 
-Every change flows `feature/*` → `dev` → `main`. No direct commits to `main`. See the plan for the test and review gates.
+Every change flows `feature/*` → `dev` → `main`. No direct commits to `main`.
 
 ## Personal account
 

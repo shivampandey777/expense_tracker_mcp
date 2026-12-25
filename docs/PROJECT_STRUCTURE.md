@@ -1,11 +1,11 @@
 # Project Structure
 
-This is the target production layout. Phase 0 creates the directories, package boundaries, and repo-level configuration; application modules marked **(Phase 1/2)** are added in their phases so no empty placeholder logic ships early.
+This is the production layout. Phase 0 created the directories and repo-level configuration; Phase 1 filled the OAuth skeleton modules below. Items marked **(Phase 2/3)** are added in their phases so no empty placeholder logic ships early.
 
 ```text
 expense_tracker_mcp/
 ├── .github/
-│   ├── workflows/ci.yml            # CI: baseline now, extended with lint/tests in Phase 1+
+│   ├── workflows/ci.yml            # Lint, format, mypy, pytest with Postgres, lock/build
 │   └── pull_request_template.md    # Test evidence + security + review checklist
 ├── deploy/
 │   └── README.md                   # Render/Neon/GitHub OAuth setup checklist (personal accounts)
@@ -13,16 +13,19 @@ expense_tracker_mcp/
 │   ├── PLAN.md                     # Research, architecture, phases, test plan, risks
 │   ├── PROJECT_STRUCTURE.md        # This file
 │   └── adr/0001-free-stack.md      # Why Render + Neon + FastMCP + GitHub OAuth
-├── scripts/                        # One-off maintenance / E2E helpers (Phase 2+)
+├── scripts/
+│   └── local_smoke.py              # Full local OAuth + MCP smoke test
 ├── src/expense_tracker_mcp/
 │   ├── __init__.py                 # Package version
 │   ├── py.typed                    # PEP 561 typing marker
-│   ├── __main__.py                 # Local entrypoint: `python -m expense_tracker_mcp` (Phase 1)
-│   ├── app.py                      # FastMCP instance, auth wiring, ASGI app, /healthz (Phase 1)
-│   ├── config.py                   # Env-backed settings, validated at startup (Phase 1)
+│   ├── __main__.py                 # Entrypoint: `python -m expense_tracker_mcp`
+│   ├── app.py                      # FastMCP instance, auth wiring, ASGI app, /healthz
+│   ├── config.py                   # Env-backed settings, validated at startup
 │   ├── auth/
-│   │   └── __init__.py             # GitHubProvider + OAuth storage setup (Phase 1)
-│   │                               # identity.py: token sub → UserIdentity (Phase 1)
+│   │   ├── __init__.py             # Public exports
+│   │   ├── dev.py                  # Loopback-only LocalDevOAuthProvider (auto-approve, dev only)
+│   │   ├── identity.py             # token claims → UserIdentity (sub + login)
+│   │   └── provider.py             # GitHubProvider + PostgreSQLStore/Fernet wiring
 │   ├── domain/                     # Pure rules, zero I/O
 │   │   ├── __init__.py
 │   │   ├── money.py                # Minor units, ISO 4217 precision (Phase 2)
@@ -30,30 +33,32 @@ expense_tracker_mcp/
 │   │   └── errors.py               # Domain errors mapped to tool errors (Phase 2)
 │   ├── repositories/               # All SQL; every method takes user_id
 │   │   ├── __init__.py
-│   │   ├── users.py                # Find/create by (provider, subject) (Phase 1)
+│   │   ├── users.py                # Race-safe get_or_create by (provider, subject)
 │   │   ├── expenses.py             # User-scoped CRUD + aggregates (Phase 2)
 │   │   └── preferences.py          # User-scoped settings (Phase 2)
 │   ├── services/                   # Use cases; no MCP or HTTP details
 │   │   ├── __init__.py
-│   │   ├── account.py              # Provision user, preferences (Phase 1/2)
+│   │   ├── account.py              # Provision user + AccountInfo
 │   │   └── expenses.py             # Add/list/update/delete/summarize (Phase 2)
 │   ├── tools/                      # Thin MCP boundary: typed args → service
-│   │   ├── __init__.py             # register_tools(mcp) (Phase 1)
-│   │   ├── account.py              # whoami / get_profile / set_preferences (Phase 1/2)
+│   │   ├── __init__.py
+│   │   ├── account.py              # whoami (identity from token only)
 │   │   └── expenses.py             # add/list/update/delete/summary (Phase 2)
 │   ├── observability/
 │   │   ├── __init__.py
-│   │   └── logging.py              # Structured logs + token/PII redaction (Phase 1/3)
+│   │   └── logging.py              # Logging config + access-log query redaction
 │   └── db/
 │       ├── __init__.py
-│       ├── engine.py               # Async engine/session factory (Phase 1)
-│       └── migrations/             # Alembic env + versions (Phase 1)
+│       ├── engine.py               # Async engine/session factory
+│       ├── models.py               # SQLAlchemy Base + User
+│       └── migrations/             # Alembic env, script template, versions
 ├── tests/
-│   ├── unit/                       # Domain rules, validation, money/date
-│   ├── integration/                # Real Postgres: repositories, migrations, RLS
-│   ├── auth/                       # OAuth discovery, DCR/CIMD, token validation, storage
-│   ├── protocol/                   # MCP tools/list, schemas, errors, pagination
-│   └── e2e/                        # Scripted staging checks; supports manual Claude E2E
+│   ├── unit/                       # Settings, identity, logging redaction
+│   ├── integration/                # Real Postgres: user provisioning, encrypted OAuth store
+│   ├── auth/                       # Live OAuth flow (dev), GitHubProvider wiring, guards
+│   ├── protocol/                   # MCP tools/list, schemas, errors (Phase 2+)
+│   └── e2e/                        # Scripted staging checks; manual Claude E2E (Phase 2+)
+├── alembic.ini                     # Alembic config (DATABASE_URL via Settings)
 ├── .env.example                    # Variable names and generation hints only
 ├── .gitignore
 ├── .python-version
