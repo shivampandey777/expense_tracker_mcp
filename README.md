@@ -1,5 +1,9 @@
 # Expense Tracker MCP
 
+<p align="center">
+  <img src="assets/logo.svg" width="120" alt="Expense Tracker MCP logo">
+</p>
+
 Track personal expenses in natural language from Claude (web, desktop, and mobile) over a remote MCP server, with GitHub OAuth and isolated per-user data.
 
 **Status:** v1.1.0 — launched. Search, monthly trends, canonical categories with subcategories, budgets, recurring expenses, security hardening, and Claude onboarding are complete. The service is live on Render + Neon and connected to Claude via GitHub OAuth.
@@ -54,6 +58,10 @@ Same flow as Android: add and connect on web/desktop first (or use the in-app ad
 - "my rent is 15000 on the 5th" → then "apply my recurring expenses"
 - "export my food expenses as CSV"
 - "use USD from now on" (and "use INR" to switch back)
+
+### Use it on several devices at once
+
+Phone, desktop, web, and Claude Code CLI can all be connected at the same time. Each client opens its own MCP session, and they all share the same account data for the GitHub user you signed in with (different GitHub users stay isolated). The per-user limit of 60 tool calls per minute is shared across your devices, and if the free Render server is asleep, the first request wakes it in about a minute.
 
 Each GitHub user gets their own isolated data (row-level security in Postgres). For your own deployment, replace the URL with `https://<your-service>.onrender.com/mcp`; setup is in [deploy/README.md](deploy/README.md).
 

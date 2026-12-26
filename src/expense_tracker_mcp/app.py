@@ -7,14 +7,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
+from mcp.types import Icon
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from . import __version__
 from .auth import build_auth_provider
+from .branding import LOGO_MEDIA_TYPE, LOGO_PATH, LOGO_SVG
 from .config import Settings
 from .db.engine import create_database_engine, create_session_factory
 from .observability.rate_limit import FixedWindowRateLimiter, IpRateLimitMiddleware
@@ -54,6 +56,13 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
         auth=auth_provider,
         lifespan=lifespan,
         mask_error_details=settings.environment == "production",
+        icons=[
+            Icon(
+                src=f"{settings.base_url.rstrip('/')}{LOGO_PATH}",
+                mime_type=LOGO_MEDIA_TYPE,
+                sizes=["any"],
+            )
+        ],
     )
 
     register_category_tools(
@@ -98,6 +107,15 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
         provider=settings.auth_provider_name,
         guards=guards,
     )
+
+    @mcp.custom_route(LOGO_PATH, methods=["GET"])
+    async def logo(_: Request) -> Response:
+        """Public project logo used by the OAuth consent page and docs."""
+        return Response(
+            content=LOGO_SVG,
+            media_type=LOGO_MEDIA_TYPE,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     @mcp.custom_route("/healthz", methods=["GET"])
     async def healthz(_: Request) -> JSONResponse:
