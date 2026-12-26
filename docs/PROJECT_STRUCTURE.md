@@ -8,6 +8,8 @@ expense_tracker_mcp/
 │   ├── workflows/ci.yml            # Quality checks, pip-audit, gitleaks secret scan
 │   ├── ISSUE_TEMPLATE/             # Bug report + feature request templates
 │   └── pull_request_template.md    # Test evidence + security + review checklist
+├── assets/
+│   └── logo.svg                    # Project logo (README hero + live /logo.svg route)
 ├── deploy/
 │   └── README.md                   # Render/Neon/GitHub OAuth setup checklist (personal accounts)
 ├── docs/
@@ -21,7 +23,8 @@ expense_tracker_mcp/
 │   ├── __init__.py                 # Package version
 │   ├── py.typed                    # PEP 561 typing marker
 │   ├── __main__.py                 # Entrypoint: `python -m expense_tracker_mcp`
-│   ├── app.py                      # FastMCP instance, auth wiring, ASGI app, /healthz
+│   ├── app.py                      # FastMCP instance, auth wiring, ASGI app, /healthz, /logo.svg
+│   ├── branding.py                 # Embedded logo SVG and media type served at /logo.svg
 │   ├── config.py                   # Env-backed settings, validated at startup
 │   ├── auth/
 │   │   ├── __init__.py             # Public exports

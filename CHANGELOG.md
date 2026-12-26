@@ -2,6 +2,11 @@
 
 All notable changes to Expense Tracker MCP are documented here.
 
+## [Unreleased]
+
+### Added
+- Original project logo (`assets/logo.svg`), shown in the README and served at `/logo.svg`; the MCP server advertises it as its icon so OAuth consent pages show the Expense Tracker MCP logo.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added
