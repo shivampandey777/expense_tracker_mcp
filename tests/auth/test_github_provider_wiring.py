@@ -5,7 +5,7 @@ import re
 from cryptography.fernet import Fernet
 from starlette.testclient import TestClient
 
-from conftest import MCP_HEADERS, MCP_INITIALIZE_BODY
+from conftest import MCP_HEADERS, MCP_INITIALIZE_BODY, ROOT
 from expense_tracker_mcp.app import create_http_app
 from expense_tracker_mcp.config import Settings
 
@@ -102,3 +102,28 @@ def test_github_provider_receives_dcr_registration_ttl(
     provider = build_auth_provider(settings)
     assert isinstance(provider, GitHubProvider)
     assert provider._client_registration_ttl_seconds == 2592000
+
+
+def test_github_mode_serves_project_logo(test_database_url: str) -> None:
+    from expense_tracker_mcp.branding import LOGO_SVG
+
+    app = create_http_app(make_github_settings(test_database_url))
+    with TestClient(app, base_url=PUBLIC_BASE_URL) as client:
+        response = client.get("/logo.svg")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert response.text == LOGO_SVG
+    assert (ROOT / "assets" / "logo.svg").read_text(encoding="utf-8") == LOGO_SVG
+
+
+async def test_mcp_advertises_logo_icon(test_database_url: str) -> None:
+    from expense_tracker_mcp.app import build_mcp
+
+    mcp, engine = build_mcp(make_github_settings(test_database_url))
+    try:
+        assert mcp.icons is not None
+        assert [(icon.src, icon.mime_type) for icon in mcp.icons] == [
+            (f"{PUBLIC_BASE_URL}/logo.svg", "image/svg+xml")
+        ]
+    finally:
+        await engine.dispose()
