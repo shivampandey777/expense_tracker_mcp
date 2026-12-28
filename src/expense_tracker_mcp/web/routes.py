@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken as FastMCPAccessToken
@@ -177,6 +177,40 @@ def register_web_routes(
             provider=settings.auth_provider_name,
         )
 
+    def load_api_session(request: Request) -> tuple[WebSession, bool] | None:
+        authorization = request.headers.get("authorization", "")
+        if authorization.lower().startswith("bearer "):
+            token = authorization[7:].strip()
+            session = sessions.load_session(token, provider=settings.auth_provider_name)
+            return (session, True) if session is not None else None
+        session = load_session(request)
+        return (session, False) if session is not None else None
+
+    def validate_next_url(raw: str | None) -> str | None:
+        if raw is None or not raw.strip():
+            return None
+        parsed = urlsplit(raw.strip())
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.fragment
+        ):
+            raise ValidationError("Invalid frontend redirect URL")
+        origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
+        if origin not in settings.frontend_origins:
+            raise ValidationError("Frontend redirect origin is not allowed")
+        return urlunsplit(
+            (
+                parsed.scheme.lower(),
+                parsed.netloc.lower(),
+                parsed.path or "/",
+                parsed.query,
+                "",
+            )
+        )
+
     def unauthenticated_json() -> JSONResponse:
         return JSONResponse(
             {"error": "Not authenticated"},
@@ -227,7 +261,11 @@ def register_web_routes(
         )
 
     @mcp.custom_route("/dashboard/login", methods=["GET"])
-    async def dashboard_login(_: Request) -> Response:
+    async def dashboard_login(request: Request) -> Response:
+        try:
+            next_url = validate_next_url(request.query_params.get("next"))
+        except DomainError as exc:
+            return error_page("Invalid redirect", str(exc), status_code=400)
         client_info = OAuthClientInformationFull(
             client_id=client_id,
             client_name="Expense Tracker Dashboard",
@@ -253,6 +291,7 @@ def register_web_routes(
             verifier=verifier,
             redirect_uri=callback_uri,
             client_id=client_id,
+            next_url=next_url,
         )
         query = urlencode(
             {
@@ -360,16 +399,21 @@ def register_web_routes(
             return response
 
         _session, session_cookie = sessions.create_session(identity)
-        redirect = RedirectResponse("/dashboard", status_code=302)
-        redirect.set_cookie(
-            SESSION_COOKIE,
-            session_cookie,
-            max_age=SESSION_TTL_SECONDS,
-            httponly=True,
-            secure=_secure_cookies(settings),
-            samesite="lax",
-            path="/",
-        )
+        frontend_next = login_state.get("next")
+        if frontend_next:
+            fragment = f"token={quote(session_cookie, safe='')}"
+            redirect = RedirectResponse(f"{frontend_next}#{fragment}", status_code=302)
+        else:
+            redirect = RedirectResponse("/dashboard", status_code=302)
+            redirect.set_cookie(
+                SESSION_COOKIE,
+                session_cookie,
+                max_age=SESSION_TTL_SECONDS,
+                httponly=True,
+                secure=_secure_cookies(settings),
+                samesite="lax",
+                path="/",
+            )
         redirect.delete_cookie(LOGIN_COOKIE, path="/dashboard")
         redirect.headers["Cache-Control"] = "no-store"
         return redirect
@@ -384,9 +428,10 @@ def register_web_routes(
 
     @mcp.custom_route("/api/dashboard/overview", methods=["GET"])
     async def api_dashboard_overview(request: Request) -> Response:
-        session = load_session(request)
-        if session is None:
+        auth_session = load_api_session(request)
+        if auth_session is None:
             return unauthenticated_json()
+        session, _via_bearer = auth_session
         month = request.query_params.get("month") or None
         currency = request.query_params.get("currency") or None
         months_raw = request.query_params.get("months")
@@ -418,16 +463,20 @@ def register_web_routes(
 
     @mcp.custom_route("/api/dashboard/transactions", methods=["POST"])
     async def api_dashboard_transactions(request: Request) -> Response:
-        session = load_session(request)
-        if session is None:
+        auth_session = load_api_session(request)
+        if auth_session is None:
             return unauthenticated_json()
-        csrf_header = request.headers.get("x-csrf-token", "")
-        if not csrf_header or not hmac.compare_digest(csrf_header, session.csrf_token):
-            return JSONResponse(
-                {"error": "Invalid CSRF token. Refresh the page and try again."},
-                status_code=403,
-                headers=_security_headers(html_response=False, no_store=True),
-            )
+        session, via_bearer = auth_session
+        if not via_bearer:
+            csrf_header = request.headers.get("x-csrf-token", "")
+            if not csrf_header or not hmac.compare_digest(
+                csrf_header, session.csrf_token
+            ):
+                return JSONResponse(
+                    {"error": "Invalid CSRF token. Refresh the page and try again."},
+                    status_code=403,
+                    headers=_security_headers(html_response=False, no_store=True),
+                )
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -474,9 +523,10 @@ def register_web_routes(
 
     @mcp.custom_route("/api/dashboard/export.csv", methods=["GET"])
     async def api_dashboard_export(request: Request) -> Response:
-        session = load_session(request)
-        if session is None:
+        auth_session = load_api_session(request)
+        if auth_session is None:
             return unauthenticated_json()
+        session, _via_bearer = auth_session
         month = request.query_params.get("month") or None
         currency = request.query_params.get("currency") or None
         try:

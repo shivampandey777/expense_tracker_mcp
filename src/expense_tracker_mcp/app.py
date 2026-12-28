@@ -11,6 +11,7 @@ from mcp.types import Icon
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.applications import Starlette
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -167,10 +168,20 @@ def create_http_app(settings: Settings) -> Starlette:
         stateless_http=settings.stateless_http,
         host_origin_protection=True if is_production else "auto",
         allowed_hosts=settings.allowed_hosts if is_production else None,
+        allowed_origins=settings.frontend_origins,
     )
     app.add_middleware(
         IpRateLimitMiddleware,
         limiter=FixedWindowRateLimiter(settings.rate_limit_ip_per_minute, 60.0),
         trust_proxy_headers=settings.trust_proxy_headers,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.frontend_origins,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+        expose_headers=["Content-Disposition"],
+        allow_credentials=False,
+        max_age=600,
     )
     return app

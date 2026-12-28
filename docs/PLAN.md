@@ -289,6 +289,7 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` â†’ `dev` â†
 
 **Deliverables**
 - Public home page with connector URL, setup steps, features, and copyable prompts.
+- Separate React + Vite + TypeScript frontend repository (`expense_tracker_mcp_frontend`) deployed on Vercel, using the backend OAuth login flow with a bearer session token and allowed-origin CORS (`FRONTEND_URL`).
 - GitHub sign-in/sign-up, visual spend/earnings dashboard (stat cards, trends, category donut, budgets, insights, recent transactions), quick add, and CSV export.
 - Income tracking end to end alongside expenses with canonical income categories and privacy controls.
 

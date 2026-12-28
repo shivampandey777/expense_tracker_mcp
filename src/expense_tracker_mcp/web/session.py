@@ -141,17 +141,19 @@ class SessionManager:
         verifier: str,
         redirect_uri: str,
         client_id: str,
+        next_url: str | None = None,
     ) -> str:
-        return self.encode(
-            {
-                "purpose": "login",
-                "state": state,
-                "verifier": verifier,
-                "redirect_uri": redirect_uri,
-                "client_id": client_id,
-                "iat": int(time.time()),
-            }
-        )
+        payload: dict[str, Any] = {
+            "purpose": "login",
+            "state": state,
+            "verifier": verifier,
+            "redirect_uri": redirect_uri,
+            "client_id": client_id,
+            "iat": int(time.time()),
+        }
+        if next_url is not None:
+            payload["next"] = next_url
+        return self.encode(payload)
 
     def load_login_state(self, token: str | None) -> dict[str, str] | None:
         data = self.decode(token, max_age=LOGIN_TTL_SECONDS)
@@ -163,4 +165,9 @@ class SessionManager:
             if not isinstance(raw, str) or not raw:
                 return None
             values[key] = raw
+        next_url = data.get("next")
+        if next_url is not None:
+            if not isinstance(next_url, str) or not next_url:
+                return None
+            values["next"] = next_url
         return values

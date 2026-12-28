@@ -10,8 +10,12 @@ Track personal expenses in natural language from Claude (web, desktop, and mobil
 
 ## Website and visual dashboard
 
-**Home page:** <https://expense-tracker-mcp-r84n.onrender.com/>  
-**Your dashboard:** <https://expense-tracker-mcp-r84n.onrender.com/dashboard> — click **Sign in with GitHub** (first login creates your account automatically; no separate sign-up form).
+**React frontend repository:** <https://github.com/shivampandey777/expense_tracker_mcp_frontend> (deployed on Vercel, free Hobby plan).
+
+**Fallback home page:** <https://expense-tracker-mcp-r84n.onrender.com/>  
+**Fallback dashboard:** <https://expense-tracker-mcp-r84n.onrender.com/dashboard> — click **Sign in with GitHub** (first login creates your account automatically; no separate sign-up form).
+
+The backend also supports the separate React frontend: set `FRONTEND_URL` to the Vercel URL so its login callback (`/auth/callback` with a signed bearer session token) and cross-origin API calls (CORS, `Authorization: Bearer`) are allowed. The server-rendered pages above remain available as a same-origin fallback.
 
 The website is served by the same free Render service as the MCP server:
 
@@ -150,7 +154,7 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | `add_recurring_expense`, `list_recurring_expenses`, `delete_recurring_expense` | Manage monthly recurring templates (day 1–28) with optional subcategory |
 | `run_due_recurring_expenses` | Idempotently post the month's due templates as real expenses |
 
-**Website endpoints:** `/` (landing), `/dashboard` (private visual dashboard), `/dashboard/login` and `/dashboard/logout` (GitHub OAuth session), `/api/dashboard/overview`, `/api/dashboard/transactions` (CSRF-protected quick add), `/api/dashboard/export.csv`, and `/static/*`. All dashboard data is scoped to the signed-in GitHub user and enforced by the same Postgres row-level security as MCP tools.
+**Website endpoints:** `/` (landing), `/dashboard` (private visual dashboard), `/dashboard/login` (supports `?next=<allowed frontend origin>/auth/callback` for the React app) and `/dashboard/logout`, `/api/dashboard/overview`, `/api/dashboard/transactions` (CSRF for cookie sessions, bearer token for the React app), `/api/dashboard/export.csv`, and `/static/*`. All dashboard data is scoped to the signed-in GitHub user and enforced by the same Postgres row-level security as MCP tools.
 
 **Categories and subcategories:** expenses, budgets, and recurring templates use a fixed canonical taxonomy (`food`, `transport`, `bills`, `shopping`, `health`, `entertainment`, `education`, `travel`, `subscriptions`, `personal`, `other`), each with a known subcategory list (`get_categories` returns it). Common variants such as `Food & Dining` → `food`, `Transportation` → `transport`, `utilities` → `bills`, and `Petrol` → `fuel` are mapped automatically so reports stay consistent; unknown categories or subcategories are rejected with the valid choices. Existing rows created before v1.1.0 keep their stored category text unchanged.
 

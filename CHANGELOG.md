@@ -13,11 +13,12 @@ All notable changes to Expense Tracker MCP are documented here.
 - Canonical income categories with aliases: `salary`, `freelance`, `business`, `investments`, `rental`, `gifts`, `refunds`, `other`.
 - `MAX_INCOMES_PER_USER` quota (default 10,000) and income removal in `delete_all_my_data` (`deleted_incomes` field in the response).
 - Original project logo (`assets/logo.svg`), shown in the README and served at `/logo.svg`; the MCP server advertises it as its icon so OAuth consent pages show the Expense Tracker MCP logo.
+- Support for a separate React frontend (Vercel): optional `FRONTEND_URL`, allowed-origin validation for `?next=` login callbacks, signed bearer session tokens delivered in the URL fragment to `/auth/callback`, bearer-authenticated dashboard API/export for cross-origin SPA requests, and CORS/host-origin allowlisting for configured frontend origins.
 
 ### Changed
 - README top section now covers the website/dashboard and links to the deployed home page; local smoke test also exercises income tools.
 - Security headers on website routes (Content-Security-Policy, nosniff, frame deny); dashboard and API responses are `no-store`.
-- Version bumped to `1.2.0`; 225 tests passing (unit, integration, RLS, auth, protocol, web dashboard flows).
+- Version bumped to `1.2.0`; 229 tests passing (unit, integration, RLS, auth, protocol, web dashboard flows, frontend bearer/CORS auth).
 
 ## [1.1.0] - 2026-12-25
 
