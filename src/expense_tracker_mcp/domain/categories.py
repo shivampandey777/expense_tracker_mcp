@@ -275,6 +275,73 @@ _SUBCATEGORY_ALIASES: dict[str, dict[str, str]] = {
 }
 
 
+INCOME_CATEGORY_TAXONOMY: tuple[CategoryDefinition, ...] = (
+    CategoryDefinition("salary", "Salary, wages, and bonuses", ()),
+    CategoryDefinition("freelance", "Freelance and consulting income", ()),
+    CategoryDefinition("business", "Business and client income", ()),
+    CategoryDefinition(
+        "investments", "Interest, dividends, and investment returns", ()
+    ),
+    CategoryDefinition("rental", "Rental income", ()),
+    CategoryDefinition("gifts", "Gifts, awards, and prizes", ()),
+    CategoryDefinition("refunds", "Refunds and reimbursements", ()),
+    CategoryDefinition("other", "Other income", ()),
+)
+
+INCOME_CATEGORY_BY_NAME: dict[str, CategoryDefinition] = {
+    category.name: category for category in INCOME_CATEGORY_TAXONOMY
+}
+
+_INCOME_CATEGORY_ALIASES: dict[str, str] = {
+    "paycheck": "salary",
+    "pay check": "salary",
+    "wages": "salary",
+    "wage": "salary",
+    "pay": "salary",
+    "bonus": "salary",
+    "stipend": "salary",
+    "salary income": "salary",
+    "consulting": "freelance",
+    "consultancy": "freelance",
+    "contract": "freelance",
+    "contract work": "freelance",
+    "side project": "freelance",
+    "gig": "freelance",
+    "gigs": "freelance",
+    "freelance income": "freelance",
+    "client payment": "business",
+    "sales": "business",
+    "revenue": "business",
+    "business income": "business",
+    "investment": "investments",
+    "interest": "investments",
+    "dividend": "investments",
+    "dividends": "investments",
+    "returns": "investments",
+    "capital gains": "investments",
+    "stocks": "investments",
+    "mutual funds": "investments",
+    "fd interest": "investments",
+    "rent received": "rental",
+    "rent income": "rental",
+    "rental income": "rental",
+    "gift": "gifts",
+    "award": "gifts",
+    "prize": "gifts",
+    "lucky draw": "gifts",
+    "refund": "refunds",
+    "reimbursement": "refunds",
+    "reimbursement received": "refunds",
+    "cashback": "refunds",
+    "cash back": "refunds",
+    "cash-back": "refunds",
+    "misc": "other",
+    "miscellaneous": "other",
+    "uncategorized": "other",
+    "general": "other",
+}
+
+
 def _clean(raw: str) -> str:
     return " ".join(raw.strip().lower().split())
 
@@ -322,4 +389,30 @@ def category_catalog() -> list[CategoryCatalogEntry]:
             "subcategories": list(definition.subcategories),
         }
         for definition in CATEGORY_TAXONOMY
+    ]
+
+
+def normalize_income_category(raw: str) -> str:
+    """Map an income category or common alias to its canonical name."""
+    cleaned = _clean(raw)
+    if not cleaned:
+        raise ValidationError("Income category must not be empty")
+    canonical = _INCOME_CATEGORY_ALIASES.get(cleaned, cleaned)
+    if canonical not in INCOME_CATEGORY_BY_NAME:
+        valid = ", ".join(INCOME_CATEGORY_BY_NAME)
+        raise ValidationError(
+            f"Unknown income category {cleaned!r}. Use one of: {valid} "
+            "(call get_income_categories for the full list)."
+        )
+    return canonical
+
+
+def income_category_catalog() -> list[CategoryCatalogEntry]:
+    return [
+        {
+            "category": definition.name,
+            "description": definition.description,
+            "subcategories": list(definition.subcategories),
+        }
+        for definition in INCOME_CATEGORY_TAXONOMY
     ]

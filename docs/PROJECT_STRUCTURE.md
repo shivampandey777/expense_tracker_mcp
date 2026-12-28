@@ -35,13 +35,14 @@ expense_tracker_mcp/
 │   │   ├── __init__.py
 │   │   ├── dates.py                # IANA timezone, date bounds, range checks, month shifting
 │   │   ├── errors.py               # Domain errors mapped to safe tool errors
-│   │   ├── categories.py           # Canonical categories/subcategories, aliases, validators
-│   │   ├── models.py               # ExpenseDraft, cursor codec, note rules, CSV sanitizing
+│   │   ├── categories.py           # Canonical expense + income categories, aliases, validators
+│   │   ├── models.py               # ExpenseDraft/IncomeDraft, cursor codec, note rules, CSV sanitizing
 │   │   └── money.py                # ISO 4217 minor units, exact parse/format
 │   ├── repositories/               # All SQL; every method takes user_id
 │   │   ├── __init__.py
 │   │   ├── users.py                # Race-safe get_or_create by (provider, subject)
 │   │   ├── expenses.py             # User-scoped CRUD, keyset list, search, subcategory aggregates
+│   │   ├── incomes.py              # User-scoped income CRUD, keyset list, aggregates
 │   │   ├── preferences.py          # User-scoped settings upsert/read
 │   │   ├── budgets.py              # Monthly category budget upsert + spend sum
 │   │   └── recurring.py            # Monthly template CRUD + last-run marker
@@ -49,6 +50,8 @@ expense_tracker_mcp/
 │   │   ├── __init__.py
 │   │   ├── account.py              # whoami, get/set profile
 │   │   ├── expenses.py             # Add/list/search/summary/trends/update/delete/export/delete-all
+│   │   ├── incomes.py              # Add/list/summary/delete/export income
+│   │   ├── dashboard.py            # Read-only dashboard overview + monthly CSV export
 │   │   ├── budgets.py              # Set budget + budget status
 │   │   └── recurring.py            # Templates + idempotent due posting
 │   ├── tools/                      # Thin MCP boundary: typed args → service
@@ -57,8 +60,16 @@ expense_tracker_mcp/
 │   │   ├── account.py              # whoami, get_profile, set_preferences
 │   │   ├── categories.py           # get_categories taxonomy catalog
 │   │   ├── expenses.py             # add/list/search/summary/trends/update/delete/export/delete-all
+│   │   ├── incomes.py              # get_income_categories, add/list/summary/delete/export income
 │   │   ├── budgets.py              # set_budget, get_budget_status
 │   │   └── recurring.py            # recurring templates + run-due tool
+│   ├── web/                        # Website + dashboard (outer layer like tools/)
+│   │   ├── __init__.py
+│   │   ├── routes.py               # /, /dashboard, OAuth login/callback/logout, JSON API, CSV
+│   │   ├── session.py              # Signed cookie login state + dashboard sessions, CSRF
+│   │   ├── templates/              # landing.html, dashboard.html, error.html
+│   │   └── static/                 # site.css, landing.js, dashboard.js (no CDN)
+│   │
 │   ├── observability/
 │   │   ├── __init__.py
 │   │   ├── logging.py              # JSON logs + token/query redaction
@@ -67,13 +78,13 @@ expense_tracker_mcp/
 │       ├── __init__.py
 │       ├── engine.py               # Async engine/session factory
 │       ├── rls.py                  # SET LOCAL ROLE + app.user_id transaction scope
-│       ├── models.py               # SQLAlchemy Base + User/Preference/Expense
+│       ├── models.py               # SQLAlchemy models (users, preferences, expenses, incomes, budgets, recurring)
 │       └── migrations/             # Alembic env, script template, versions
 ├── tests/
 │   ├── unit/                       # Settings, identity, money, dates, categories, cursors, log redaction
 │   ├── integration/                # Real Postgres: users, prefs, expenses, aggregates, RLS, OAuth store, migrations
 │   ├── auth/                       # Live OAuth flow (dev), GitHubProvider wiring, guards
-│   ├── protocol/                   # MCP lifecycle, schemas, validation, pagination, isolation, export/delete-all, limits
+│   ├── protocol/                   # MCP lifecycle, schemas, validation, pagination, isolation, export/delete-all, limits, income/web dashboard flows
 │   └── e2e/                        # Scripted staging checks; manual Claude E2E (Phase 3+)
 ├── CHANGELOG.md                    # Release history
 ├── alembic.ini                     # Alembic config (DATABASE_URL via Settings)

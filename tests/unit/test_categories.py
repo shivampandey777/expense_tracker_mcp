@@ -5,8 +5,12 @@ import pytest
 from expense_tracker_mcp.domain.categories import (
     CATEGORY_BY_NAME,
     CATEGORY_TAXONOMY,
+    INCOME_CATEGORY_BY_NAME,
+    INCOME_CATEGORY_TAXONOMY,
     category_catalog,
+    income_category_catalog,
     normalize_category,
+    normalize_income_category,
     normalize_subcategory,
 )
 from expense_tracker_mcp.domain.errors import ValidationError
@@ -90,3 +94,58 @@ def test_category_catalog_shape_matches_taxonomy() -> None:
     assert "groceries" in food["subcategories"]
     assert "restaurants" in food["subcategories"]
     assert all(isinstance(entry["subcategories"], list) for entry in catalog)
+
+
+def test_income_taxonomy_is_canonical_and_unique() -> None:
+    names = [definition.name for definition in INCOME_CATEGORY_TAXONOMY]
+    assert names == [
+        "salary",
+        "freelance",
+        "business",
+        "investments",
+        "rental",
+        "gifts",
+        "refunds",
+        "other",
+    ]
+    assert names == list(INCOME_CATEGORY_BY_NAME)
+    assert len(names) == len(set(names))
+    catalog = income_category_catalog()
+    assert [entry["category"] for entry in catalog] == names
+    assert all(entry["description"] for entry in catalog)
+    assert all(entry["subcategories"] == [] for entry in catalog)
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("  Salary ", "salary"),
+        ("paycheck", "salary"),
+        ("Wages", "salary"),
+        ("freelance", "freelance"),
+        ("consulting", "freelance"),
+        ("side project", "freelance"),
+        ("client payment", "business"),
+        ("dividend", "investments"),
+        ("FD Interest", "investments"),
+        ("rent received", "rental"),
+        ("prize", "gifts"),
+        ("cashback", "refunds"),
+        ("refund", "refunds"),
+        ("misc", "other"),
+    ],
+)
+def test_normalize_income_category_maps_aliases(raw: str, expected: str) -> None:
+    assert normalize_income_category(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["", "   "])
+def test_normalize_income_category_rejects_blank(raw: str) -> None:
+    with pytest.raises(ValidationError, match="Income category must not be empty"):
+        normalize_income_category(raw)
+
+
+@pytest.mark.parametrize("raw", ["food", "rent", "bonus-invalid", "x" * 65])
+def test_normalize_income_category_rejects_unknown(raw: str) -> None:
+    with pytest.raises(ValidationError, match="Unknown income category"):
+        normalize_income_category(raw)

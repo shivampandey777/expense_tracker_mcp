@@ -14,6 +14,7 @@ from expense_tracker_mcp.auth.identity import UserIdentity
 from expense_tracker_mcp.db.models import (
     Budget,
     Expense,
+    Income,
     RecurringExpense,
     User,
     UserPreference,
@@ -212,6 +213,20 @@ async def test_budgets_and_recurring_templates_follow_the_same_rls(
                     category="bills",
                     day_of_month=5,
                 ),
+                Income(
+                    user_id=user_a,
+                    amount_minor=100000,
+                    currency="INR",
+                    category="salary",
+                    occurred_on=date(2026, 12, 1),
+                ),
+                Income(
+                    user_id=user_b,
+                    amount_minor=200000,
+                    currency="USD",
+                    category="salary",
+                    occurred_on=date(2026, 12, 1),
+                ),
             ]
         )
 
@@ -221,8 +236,10 @@ async def test_budgets_and_recurring_templates_follow_the_same_rls(
         templates = (
             await session.execute(text("SELECT user_id FROM recurring_expenses"))
         ).all()
+        incomes = (await session.execute(text("SELECT user_id FROM incomes"))).all()
         assert [row.user_id for row in budgets] == [user_a]
         assert [row.user_id for row in templates] == [user_a]
+        assert [row.user_id for row in incomes] == [user_a]
 
     async with db_session_factory() as session, session.begin():
         await enforce_user_scope(session, user_a)
@@ -235,5 +252,46 @@ async def test_budgets_and_recurring_templates_follow_the_same_rls(
                         period_month=date(2026, 12, 1),
                         currency="USD",
                         amount_minor=1,
+                    )
+                )
+
+
+async def test_incomes_follow_rls_for_reads_and_writes(
+    db_session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    user_a, user_b, _expense_a, _expense_b = await _seed_two_users(db_session_factory)
+    async with db_session_factory() as session, session.begin():
+        session.add_all(
+            [
+                Income(
+                    user_id=user_a,
+                    amount_minor=1000,
+                    currency="INR",
+                    category="salary",
+                    occurred_on=date(2026, 12, 25),
+                ),
+                Income(
+                    user_id=user_b,
+                    amount_minor=2000,
+                    currency="USD",
+                    category="gifts",
+                    occurred_on=date(2026, 12, 25),
+                ),
+            ]
+        )
+
+    async with db_session_factory() as session, session.begin():
+        await enforce_user_scope(session, user_a)
+        rows = (await session.execute(text("SELECT user_id FROM incomes"))).all()
+        assert [row.user_id for row in rows] == [user_a]
+        with pytest.raises(DBAPIError, match="row-level security"):
+            async with session.begin_nested():
+                await session.execute(
+                    insert(Income).values(
+                        user_id=user_b,
+                        amount_minor=1,
+                        currency="USD",
+                        category="gifts",
+                        occurred_on=date(2026, 12, 25),
                     )
                 )

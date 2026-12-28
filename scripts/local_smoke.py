@@ -161,6 +161,11 @@ async def call_mcp(mcp_url: str, access_token: str) -> None:
         catalog = await call("get_categories")
         if not any(entry["category"] == "food" for entry in catalog["categories"]):
             raise SystemExit(f"Missing food category in catalog: {catalog}")
+        income_catalog = await call("get_income_categories")
+        if not any(
+            entry["category"] == "salary" for entry in income_catalog["categories"]
+        ):
+            raise SystemExit(f"Missing salary in income categories: {income_catalog}")
         category = "food"
         token = secrets.token_hex(3)
         first = await call(
@@ -251,6 +256,30 @@ async def call_mcp(mcp_url: str, access_token: str) -> None:
             "totals:",
             trends["totals_by_currency"],
         )
+
+        income = await call(
+            "add_income",
+            {
+                "amount": 2500,
+                "category": "Paycheck",
+                "note": f"smoke salary {token}",
+            },
+        )
+        if income["category"] != "salary" or income["amount"] != "2500.00":
+            raise SystemExit(f"Income alias normalization failed: {income}")
+        income_list = await call("list_incomes", {"category": "salary"})
+        if not any(item["id"] == income["id"] for item in income_list["items"]):
+            raise SystemExit(f"Income list failed: {income_list}")
+        income_summary = await call("get_income_summary", {"group_by": "category"})
+        if not any(
+            bucket["key"] == "salary" and bucket["currency"] == "INR"
+            for bucket in income_summary["buckets"]
+        ):
+            raise SystemExit(f"Income summary failed: {income_summary}")
+        deleted_income = await call("delete_income", {"income_id": income["id"]})
+        if not deleted_income.get("deleted"):
+            raise SystemExit(f"Income delete failed: {deleted_income}")
+        print("    income: add_income/list_incomes/get_income_summary/delete_income OK")
 
         updated = await call(
             "update_expense",
