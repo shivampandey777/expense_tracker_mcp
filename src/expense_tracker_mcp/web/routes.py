@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol, cast
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 
+import httpx
 from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken as FastMCPAccessToken
 from fastmcp.server.auth import AuthProvider
@@ -346,39 +347,50 @@ def register_web_routes(
             return response
 
         try:
-            client = await provider.get_client(login_state["client_id"])
-            if client is None:
-                raise ValueError("Unknown dashboard client")
-            auth_code = await provider.load_authorization_code(client, code)
-            if auth_code is None or auth_code.expires_at < time.time():
-                raise ValueError("Authorization code expired")
-            if str(auth_code.redirect_uri) != login_state["redirect_uri"]:
-                raise ValueError("Redirect URI mismatch")
-            digest = (
-                base64.urlsafe_b64encode(
-                    hashlib.sha256(login_state["verifier"].encode("ascii")).digest()
+            # Production GitHub login fast path: the authorization code record
+            # already contains the upstream GitHub access token. Read it once,
+            # consume the code atomically, and fetch the GitHub profile directly
+            # instead of exchanging unused MCP tokens and re-verifying twice.
+            identity = await _try_fast_github_login(
+                provider,
+                code=code,
+                login_state=login_state,
+                provider_name=settings.auth_provider_name,
+            )
+            if identity is None:
+                client = await provider.get_client(login_state["client_id"])
+                if client is None:
+                    raise ValueError("Unknown dashboard client")
+                auth_code = await provider.load_authorization_code(client, code)
+                if auth_code is None or auth_code.expires_at < time.time():
+                    raise ValueError("Authorization code expired")
+                if str(auth_code.redirect_uri) != login_state["redirect_uri"]:
+                    raise ValueError("Redirect URI mismatch")
+                digest = (
+                    base64.urlsafe_b64encode(
+                        hashlib.sha256(login_state["verifier"].encode("ascii")).digest()
+                    )
+                    .rstrip(b"=")
+                    .decode("ascii")
                 )
-                .rstrip(b"=")
-                .decode("ascii")
-            )
-            if not hmac.compare_digest(digest, auth_code.code_challenge):
-                raise ValueError("PKCE verification failed")
-            tokens = await provider.exchange_authorization_code(client, auth_code)
-            verified = await provider.verify_token(tokens.access_token)
-            if verified is None:
-                raise ValueError("Access token verification failed")
-            identity = identity_from_token(
-                FastMCPAccessToken(
-                    token=verified.token,
-                    client_id=verified.client_id,
-                    scopes=list(verified.scopes),
-                    expires_at=verified.expires_at,
-                    resource=verified.resource,
-                    subject=verified.subject,
-                    claims=dict(verified.claims or {}),
-                ),
-                provider=settings.auth_provider_name,
-            )
+                if not hmac.compare_digest(digest, auth_code.code_challenge):
+                    raise ValueError("PKCE verification failed")
+                tokens = await provider.exchange_authorization_code(client, auth_code)
+                verified = await provider.verify_token(tokens.access_token)
+                if verified is None:
+                    raise ValueError("Access token verification failed")
+                identity = identity_from_token(
+                    FastMCPAccessToken(
+                        token=verified.token,
+                        client_id=verified.client_id,
+                        scopes=list(verified.scopes),
+                        expires_at=verified.expires_at,
+                        resource=verified.resource,
+                        subject=verified.subject,
+                        claims=dict(verified.claims or {}),
+                    ),
+                    provider=settings.auth_provider_name,
+                )
         except (ValueError, IdentityError):
             logger.warning("Dashboard sign-in callback rejected", exc_info=True)
             response = error_page(
@@ -542,6 +554,93 @@ def register_web_routes(
         headers = _security_headers(html_response=False, no_store=True)
         headers["Content-Disposition"] = f'attachment; filename="{filename}"'
         return Response(content, media_type="text/csv; charset=utf-8", headers=headers)
+
+
+async def _try_fast_github_login(
+    provider: DashboardOAuthProvider,
+    *,
+    code: str,
+    login_state: dict[str, str],
+    provider_name: str,
+) -> UserIdentity | None:
+    """Finish a GitHub dashboard login without creating unused MCP tokens.
+
+    Returns ``None`` for providers that do not expose the OAuth proxy code
+    store (for example the loopback dev provider), so the caller can use the
+    generic exchange + verify flow.
+    """
+    code_store = getattr(provider, "_code_store", None)
+    if code_store is None:
+        return None
+    code_model = await code_store.get(key=code)
+    if code_model is None:
+        raise ValueError("Authorization code expired")
+    if getattr(code_model, "client_id", None) != login_state["client_id"]:
+        raise ValueError("Authorization code client mismatch")
+    if str(getattr(code_model, "redirect_uri", "")) != login_state["redirect_uri"]:
+        raise ValueError("Redirect URI mismatch")
+    expires_at = getattr(code_model, "expires_at", 0)
+    if not isinstance(expires_at, (int, float)) or expires_at < time.time():
+        raise ValueError("Authorization code expired")
+    idp_tokens = getattr(code_model, "idp_tokens", None)
+    if not isinstance(idp_tokens, dict):
+        return None
+    access_token = idp_tokens.get("access_token")
+    if not isinstance(access_token, str) or not access_token:
+        return None
+    digest = (
+        base64.urlsafe_b64encode(
+            hashlib.sha256(login_state["verifier"].encode("ascii")).digest()
+        )
+        .rstrip(b"=")
+        .decode("ascii")
+    )
+    stored_challenge = getattr(code_model, "code_challenge", "") or ""
+    if not isinstance(stored_challenge, str) or not hmac.compare_digest(
+        digest, stored_challenge
+    ):
+        raise ValueError("PKCE verification failed")
+    if not await code_store.delete(key=code):
+        raise ValueError("Authorization code already used")
+    return await _github_identity_from_access_token(
+        access_token, provider_name=provider_name
+    )
+
+
+async def _github_identity_from_access_token(
+    access_token: str, *, provider_name: str
+) -> UserIdentity:
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(
+                "https://api.github.com/user",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "ExpenseTrackerMCP",
+                },
+            )
+    except httpx.HTTPError as exc:
+        raise ValueError("GitHub user lookup failed") from exc
+    if response.status_code != 200:
+        raise ValueError("GitHub user lookup failed")
+    try:
+        data = response.json()
+        user_id = data["id"]
+        raw_login = data.get("login")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError("Invalid GitHub user response") from exc
+    if isinstance(user_id, bool) or not isinstance(user_id, (int, str)):
+        raise ValueError("Invalid GitHub user response")
+    subject = str(user_id).strip()[:255]
+    if not subject:
+        raise ValueError("Invalid GitHub user response")
+    login = (
+        str(raw_login).strip()[:255]
+        if isinstance(raw_login, str) and raw_login.strip()
+        else subject
+    )
+    return UserIdentity(provider=provider_name, subject=subject, login=login)
 
 
 async def _add_dashboard_transaction(
