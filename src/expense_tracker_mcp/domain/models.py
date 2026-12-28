@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .categories import normalize_category as normalize_category
+from .categories import normalize_income_category as normalize_income_category
 from .categories import normalize_subcategory as normalize_subcategory
 from .errors import ValidationError
 
@@ -34,6 +35,16 @@ class ExpenseDraft:
     occurred_on: date
     client_request_id: uuid.UUID | None
     subcategory: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IncomeDraft:
+    amount_minor: int
+    currency: str
+    category: str
+    note: str | None
+    occurred_on: date
+    client_request_id: uuid.UUID | None
 
 
 @dataclass(frozen=True, slots=True)

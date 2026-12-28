@@ -104,6 +104,7 @@ class Settings(BaseSettings):
     rate_limit_ip_per_minute: int = 120
     rate_limit_user_per_minute: int = 60
     max_expenses_per_user: int = 10000
+    max_incomes_per_user: int = 10000
     max_export_rows: int = 5000
 
     database_url: SecretStr
@@ -116,6 +117,10 @@ class Settings(BaseSettings):
     oauth_store_encryption_key: SecretStr | None = None
     oauth_store_table: str = "oauth_kv_store"
     oauth_client_registration_ttl_seconds: int = 30 * 24 * 60 * 60
+
+    # Optional separate React frontend origin (for example a Vercel deployment).
+    # Also allowed for dashboard login "next" redirects and CORS API access.
+    frontend_url: str | None = None
 
     # Local-only development OAuth identity (used when auth_mode == "dev")
     dev_user_subject: str = "dev-user-1"
@@ -133,6 +138,25 @@ class Settings(BaseSettings):
             raise ValueError("BASE_URL must not contain a query string or fragment")
         return value.strip().rstrip("/")
 
+    @field_validator("frontend_url")
+    @classmethod
+    def _validate_frontend_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        parsed = urlparse(cleaned)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError(
+                "FRONTEND_URL must be an absolute http(s) URL with a hostname"
+            )
+        if parsed.username or parsed.password:
+            raise ValueError("FRONTEND_URL must not contain credentials")
+        if parsed.query or parsed.fragment:
+            raise ValueError("FRONTEND_URL must not contain a query string or fragment")
+        return cleaned.rstrip("/")
+
     @field_validator("default_currency")
     @classmethod
     def _validate_default_currency(cls, value: str) -> str:
@@ -142,6 +166,7 @@ class Settings(BaseSettings):
         "rate_limit_ip_per_minute",
         "rate_limit_user_per_minute",
         "max_expenses_per_user",
+        "max_incomes_per_user",
         "max_export_rows",
     )
     @classmethod
@@ -264,6 +289,23 @@ class Settings(BaseSettings):
     def auth_provider_name(self) -> str:
         """Stable provider key stored next to the subject in the users table."""
         return "github" if self.auth_mode == "github" else "dev"
+
+    def _origin(self, url: str) -> str:
+        parsed = urlparse(url)
+        scheme = (parsed.scheme or "http").lower()
+        hostname = (parsed.hostname or "").lower()
+        port = f":{parsed.port}" if parsed.port is not None else ""
+        return f"{scheme}://{hostname}{port}"
+
+    @property
+    def frontend_origins(self) -> list[str]:
+        """Origins allowed for frontend login redirects and CORS API calls."""
+        origins = [self._origin(self.base_url)]
+        if self.frontend_url:
+            origins.append(self._origin(self.frontend_url))
+        if self.auth_mode == "dev":
+            origins.extend(["http://localhost:5173", "http://127.0.0.1:5173"])
+        return list(dict.fromkeys(origins))
 
     @property
     def allowed_hosts(self) -> list[str]:

@@ -508,7 +508,7 @@ def register_expense_tools(
             ),
         ],
     ) -> DeleteAllOut:
-        """Permanently delete ALL of the signed-in user's expenses and preferences.
+        """Permanently delete ALL expenses, income entries, and preferences.
 
         This cannot be undone. Always confirm with the user first and pass
         confirm='DELETE ALL'. The account row remains so the user can start

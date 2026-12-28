@@ -49,6 +49,7 @@ from ..repositories.expenses import (
     get_expense,
     list_expenses,
 )
+from ..repositories.incomes import delete_all_incomes
 from ..repositories.preferences import delete_preferences, get_preferences
 from ..repositories.users import get_or_create_user
 
@@ -127,6 +128,7 @@ class ExportExpensesOut(BaseModel):
 
 class DeleteAllOut(BaseModel):
     deleted_expenses: int
+    deleted_incomes: int = 0
     deleted_profile: bool
 
 
@@ -677,8 +679,10 @@ class ExpenseService:
             user = await get_or_create_user(session, identity)
             await enforce_user_scope(session, user.id)
             deleted_expenses = await delete_all_expenses(session, user.id)
+            deleted_incomes = await delete_all_incomes(session, user.id)
             deleted_profile = await delete_preferences(session, user.id)
             return DeleteAllOut(
                 deleted_expenses=deleted_expenses,
+                deleted_incomes=deleted_incomes,
                 deleted_profile=deleted_profile,
             )

@@ -85,6 +85,7 @@ async def list_expenses(
     cursor: ExpenseCursor | None,
     subcategory: str | None = None,
     query: str | None = None,
+    currency: str | None = None,
 ) -> list[Expense]:
     """Return up to ``limit`` rows in stable (occurred_on DESC, id DESC) order."""
     statement = select(Expense).where(Expense.user_id == user_id)
@@ -96,6 +97,8 @@ async def list_expenses(
         statement = statement.where(Expense.category == category)
     if subcategory is not None:
         statement = statement.where(Expense.subcategory == subcategory)
+    if currency is not None:
+        statement = statement.where(Expense.currency == currency)
     if query is not None:
         escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
@@ -133,6 +136,19 @@ async def delete_expense(
     )
     result = await session.execute(statement)
     return result.scalar_one_or_none() is not None
+
+
+async def list_expense_currencies(
+    session: AsyncSession, user_id: uuid.UUID
+) -> list[str]:
+    statement = (
+        select(Expense.currency)
+        .where(Expense.user_id == user_id)
+        .distinct()
+        .order_by(Expense.currency.asc())
+    )
+    result = await session.scalars(statement)
+    return [str(currency) for currency in result.all()]
 
 
 async def count_expenses(session: AsyncSession, user_id: uuid.UUID) -> int:

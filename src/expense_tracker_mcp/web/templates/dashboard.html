@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Expense Tracker MCP</title>
+  <meta name="csrf-token" content="__CSRF_TOKEN__">
+  <meta name="connector-url" content="__CONNECTOR_URL__">
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="stylesheet" href="/static/site.css">
+</head>
+<body class="dashboard-body">
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <header class="dash-header">
+    <div class="dash-container dash-header-row">
+      <a class="brand brand-dark" href="/" aria-label="Expense Tracker MCP home">
+        <img src="/logo.svg" alt="" width="36" height="36">
+        <span>Expense Tracker <em>MCP</em></span>
+      </a>
+      <div class="dash-controls">
+        <label class="select-wrap" aria-label="Month">
+          <span class="sr-only">Month</span>
+          <select id="month-select"></select>
+        </label>
+        <label class="select-wrap" aria-label="Currency">
+          <span class="sr-only">Currency</span>
+          <select id="currency-select"></select>
+        </label>
+        <button class="btn btn-outline btn-sm" type="button" data-copy-url title="Copy MCP connector URL">Copy MCP URL</button>
+        <span class="user-chip" id="user-chip" title="Signed in with GitHub">
+          <span class="avatar" id="user-avatar">?</span>
+          <span id="user-login">…</span>
+        </span>
+        <a class="btn btn-ghost-dark btn-sm" href="/dashboard/logout">Log out</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="dash-container dash-main">
+    <div class="dash-heading">
+      <div>
+        <span class="eyebrow light-eyebrow">Your private dashboard</span>
+        <h1>Hi, <span id="hello-login">there</span> 👋</h1>
+        <p id="month-subtitle" class="dash-sub">Here is your money at a glance.</p>
+      </div>
+      <div class="dash-heading-actions">
+        <button class="btn btn-outline btn-sm" id="refresh-btn" type="button">Refresh</button>
+        <a class="btn btn-primary btn-sm" href="#quick-add">Quick add</a>
+      </div>
+    </div>
+
+    <div id="error-banner" class="error-banner" role="alert" hidden></div>
+
+    <section id="empty-onboarding" class="card onboarding-card" hidden>
+      <div class="onboarding-icon">✨</div>
+      <div>
+        <h2>Your dashboard is ready</h2>
+        <p>Add your first expense or income from Claude using the connector below, or use the Quick add form. As soon as there is data, your charts and insights appear here.</p>
+        <div class="onboarding-actions">
+          <button class="btn btn-primary btn-sm" type="button" data-copy-url>Copy MCP URL</button>
+          <a class="btn btn-outline btn-sm" href="#quick-add">Use Quick add</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="stat-grid" aria-label="Monthly summary">
+      <article class="stat-card stat-income">
+        <div class="stat-top"><span class="stat-label">Income</span><span class="stat-icon">↓</span></div>
+        <div class="stat-value" id="stat-income">—</div>
+        <div class="stat-meta" id="stat-income-meta">Earnings this month</div>
+      </article>
+      <article class="stat-card stat-expense">
+        <div class="stat-top"><span class="stat-label">Expenses</span><span class="stat-icon">↑</span></div>
+        <div class="stat-value" id="stat-expenses">—</div>
+        <div class="stat-meta" id="stat-expenses-meta">Spending this month</div>
+      </article>
+      <article class="stat-card stat-net">
+        <div class="stat-top"><span class="stat-label">Net saved</span><span class="stat-icon">✦</span></div>
+        <div class="stat-value" id="stat-net">—</div>
+        <div class="stat-meta" id="stat-net-meta">Income minus expenses</div>
+      </article>
+      <article class="stat-card stat-rate">
+        <div class="stat-top"><span class="stat-label">Savings rate</span><span class="stat-icon">%</span></div>
+        <div class="stat-value" id="stat-rate">—</div>
+        <div class="stat-meta" id="stat-rate-meta">Share of income kept</div>
+      </article>
+    </section>
+
+    <section class="dash-grid">
+      <article class="card span-8">
+        <div class="card-head">
+          <div>
+            <h2>Spending vs earnings</h2>
+            <p class="card-sub">Last <span id="trend-months-label">6</span> months in <span class="ccy-label">INR</span></p>
+          </div>
+          <div class="legend">
+            <span><i class="legend-dot income-bg"></i>Income</span>
+            <span><i class="legend-dot expense-bg"></i>Expenses</span>
+          </div>
+        </div>
+        <div class="chart-wrap" id="trend-chart-wrap">
+          <div id="trend-chart" class="trend-chart"></div>
+          <div class="empty-overlay" id="trend-empty" hidden>No transactions in this window yet.</div>
+        </div>
+      </article>
+
+      <article class="card span-4">
+        <div class="card-head">
+          <div>
+            <h2>Breakdown</h2>
+            <p class="card-sub">By category</p>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Breakdown kind">
+            <button type="button" class="seg-btn active" data-slice="expense" role="tab" aria-selected="true">Spending</button>
+            <button type="button" class="seg-btn" data-slice="income" role="tab" aria-selected="false">Income</button>
+          </div>
+        </div>
+        <div class="donut-layout">
+          <div class="donut-wrap">
+            <div id="donut-chart" class="donut-chart"></div>
+            <div class="donut-center">
+              <span id="donut-center-label">Spent</span>
+              <strong id="donut-center-value">—</strong>
+            </div>
+          </div>
+          <div id="donut-legend" class="donut-legend"></div>
+        </div>
+      </article>
+
+      <article class="card span-7">
+        <div class="card-head">
+          <div>
+            <h2>Recent transactions</h2>
+            <p class="card-sub">Latest expenses and income</p>
+          </div>
+          <a class="text-link" id="export-link" href="/api/dashboard/export.csv">Export CSV</a>
+        </div>
+        <div id="recent-list" class="tx-list"></div>
+      </article>
+
+      <article class="card span-5" id="quick-add">
+        <div class="card-head">
+          <div>
+            <h2>Quick add</h2>
+            <p class="card-sub">Save directly into your account</p>
+          </div>
+        </div>
+        <form id="quick-add-form" class="quick-form" novalidate>
+          <div class="segmented segmented-full" role="tablist" aria-label="Transaction kind">
+            <button type="button" class="seg-btn active" data-kind="expense" role="tab" aria-selected="true">Expense</button>
+            <button type="button" class="seg-btn" data-kind="income" role="tab" aria-selected="false">Income</button>
+          </div>
+          <div class="form-row">
+            <label>Amount
+              <input id="qa-amount" name="amount" type="number" inputmode="decimal" step="any" min="0" placeholder="250" required>
+            </label>
+            <label>Currency
+              <select id="qa-currency" name="currency"></select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Category
+              <select id="qa-category" name="category" required></select>
+            </label>
+            <label id="qa-subcategory-wrap">Subcategory
+              <select id="qa-subcategory" name="subcategory"></select>
+            </label>
+          </div>
+          <div class="form-row">
+            <label>Date
+              <input id="qa-date" name="occurred_on" type="date" required>
+            </label>
+            <label>Note
+              <input id="qa-note" name="note" type="text" maxlength="500" placeholder="optional">
+            </label>
+          </div>
+          <p id="qa-error" class="form-error" hidden></p>
+          <button class="btn btn-primary btn-block" id="qa-submit" type="submit">Add transaction</button>
+        </form>
+      </article>
+
+      <article class="card span-6">
+        <div class="card-head">
+          <div>
+            <h2>Budgets</h2>
+            <p class="card-sub">Monthly limits for <span class="ccy-label">INR</span></p>
+          </div>
+        </div>
+        <div id="budget-list" class="budget-list"></div>
+        <p class="hint" id="budget-hint" hidden>No budgets for this month and currency yet. Ask Claude: “set a 5000 rupee food budget for this month”.</p>
+      </article>
+
+      <article class="card span-6">
+        <div class="card-head">
+          <div>
+            <h2>Smart insights</h2>
+            <p class="card-sub">Automatic observations from your data</p>
+          </div>
+        </div>
+        <ul id="insights-list" class="insights-list"></ul>
+      </article>
+    </section>
+
+    <section class="connect-strip">
+      <div>
+        <h3>Use this tracker inside Claude too</h3>
+        <p>Copy the MCP URL and add it as a custom connector. Same account, same data.</p>
+      </div>
+      <div class="connect-url">
+        <code id="connector-url">__CONNECTOR_URL__</code>
+        <button class="btn btn-primary btn-sm" type="button" data-copy-url>Copy URL</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="dash-footer">
+    <div class="dash-container footer-row">
+      <p>Expense Tracker MCP · Your data is isolated per GitHub account with row-level security.</p>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="https://github.com/shivampandey777/expense_tracker_mcp" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/dashboard.js" defer></script>
+</body>
+</html>

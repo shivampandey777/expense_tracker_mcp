@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expense Tracker MCP — Track money in plain language</title>
+  <meta name="description" content="Track expenses and income by chatting with Claude. Free remote MCP server with a private visual dashboard, budgets, trends, and GitHub sign-in.">
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="stylesheet" href="/static/site.css">
+</head>
+<body class="landing">
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="auth-notice" class="notice-bar" hidden></div>
+
+  <header class="site-header">
+    <div class="container nav-row">
+      <a class="brand" href="/" aria-label="Expense Tracker MCP home">
+        <img src="/logo.svg" alt="" width="38" height="38">
+        <span>Expense Tracker <em>MCP</em></span>
+      </a>
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#dashboard">Dashboard</a>
+        <a href="https://github.com/shivampandey777/expense_tracker_mcp" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-mobile-cta" href="__AUTH_HREF__">__AUTH_LABEL__</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="btn btn-primary btn-sm" href="__AUTH_HREF__">__AUTH_LABEL__</a>
+        <button class="nav-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="nav-links">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="dot"></span> Free remote MCP server · GitHub sign-in</span>
+          <h1>Track every rupee.<br><span class="grad-text">Just say it.</span></h1>
+          <p class="lead">Add expenses and income by chatting with Claude — then open a private dashboard that turns your words into clear spending, earnings, and savings visuals.</p>
+          <div class="url-box" role="group" aria-label="MCP connector URL">
+            <div class="url-label">Your MCP connector URL</div>
+            <div class="url-row">
+              <code id="connector-url">__CONNECTOR_URL__</code>
+              <button class="btn btn-copy" type="button" data-copy-url>Copy URL</button>
+            </div>
+          </div>
+          <div class="hero-ctas">
+            <a class="btn btn-primary btn-lg" href="__AUTH_HREF__">__AUTH_LABEL__</a>
+            <a class="btn btn-ghost btn-lg" href="#how-it-works">How to connect</a>
+          </div>
+          <p class="micro-copy">Free Claude plan includes one custom connector — use it for this. No card, no server setup, no paid add-ons.</p>
+        </div>
+
+        <div class="hero-preview" aria-hidden="true">
+          <div class="preview-card">
+            <div class="preview-top">
+              <div>
+                <div class="preview-kicker">This month</div>
+                <div class="preview-title">Money at a glance</div>
+              </div>
+              <span class="preview-pill">Preview</span>
+            </div>
+            <div class="preview-stats">
+              <div class="preview-stat"><span>Income</span><strong>₹50,000</strong></div>
+              <div class="preview-stat"><span>Spent</span><strong>₹18,240</strong></div>
+              <div class="preview-stat preview-stat-good"><span>Saved</span><strong>₹31,760</strong></div>
+            </div>
+            <div class="preview-chart">
+              <div class="preview-bars">
+                <div class="pbar-group"><div class="pbar income" style="height:82%"></div><div class="pbar expense" style="height:38%"></div></div>
+                <div class="pbar-group"><div class="pbar income" style="height:74%"></div><div class="pbar expense" style="height:52%"></div></div>
+                <div class="pbar-group"><div class="pbar income" style="height:88%"></div><div class="pbar expense" style="height:44%"></div></div>
+                <div class="pbar-group"><div class="pbar income" style="height:78%"></div><div class="pbar expense" style="height:30%"></div></div>
+                <div class="pbar-group"><div class="pbar income" style="height:92%"></div><div class="pbar expense" style="height:58%"></div></div>
+                <div class="pbar-group"><div class="pbar income" style="height:86%"></div><div class="pbar expense" style="height:36%"></div></div>
+              </div>
+              <div class="preview-donut">
+                <div class="donut-mock"></div>
+                <div class="donut-center"><span>Spent</span><strong>₹18.2k</strong></div>
+              </div>
+            </div>
+            <div class="preview-list">
+              <div class="preview-row"><span class="pill-dot income-dot"></span><span>Salary</span><em>+₹50,000</em></div>
+              <div class="preview-row"><span class="pill-dot expense-dot"></span><span>Food · Restaurants</span><em>−₹1,250</em></div>
+              <div class="preview-row"><span class="pill-dot expense-dot"></span><span>Transport · Cab</span><em>−₹320</em></div>
+            </div>
+          </div>
+          <div class="floating-chip chip-one">“spent 250 on lunch today” → <b>Food</b></div>
+          <div class="floating-chip chip-two">“received 50000 salary” → <b>Income</b></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section light" id="features">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow light-eyebrow">Everything in one place</span>
+          <h2>Talk naturally. See clearly.</h2>
+          <p>One connector gives you a full personal finance loop — capture by chat, understand in your dashboard.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <div class="feature-icon">💬</div>
+            <h3>Natural-language tracking</h3>
+            <p>“spent 300 on petrol yesterday”, “received 50000 salary on the 1st”. Claude records it with the right category, currency, and date.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">📊</div>
+            <h3>Spend &amp; earnings visuals</h3>
+            <p>Income, expenses, net saved, savings rate, category donut, and a month-by-month income-vs-spend chart — built for quick decisions.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">🎯</div>
+            <h3>Budgets that speak up</h3>
+            <p>Set monthly category budgets in chat. The dashboard shows progress bars and flags categories that are close to or over the limit.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">🏷️</div>
+            <h3>Consistent categories</h3>
+            <p>Canonical categories and subcategories with alias mapping — “Food &amp; Dining”, “petrol”, and “wifi” all land in the right place.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">🔁</div>
+            <h3>Recurring &amp; searchable</h3>
+            <p>Monthly rent and subscriptions can be posted on demand. Search notes, categories, and subcategories with plain words.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon">🔒</div>
+            <h3>Private by design</h3>
+            <p>GitHub OAuth sign-in and Postgres row-level security keep every user's data isolated. No ads, no tracking scripts, no data resale.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section white" id="how-it-works">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow light-eyebrow">Two minutes to set up</span>
+          <h2>Connect once. Use everywhere.</h2>
+          <p>Add the connector on Claude web or desktop; it syncs to your phone app when you use the same Claude account.</p>
+        </div>
+        <div class="steps-grid">
+          <article class="step-card">
+            <div class="step-num">1</div>
+            <h3>Copy the MCP URL</h3>
+            <p>Tap the copy button above to copy <code>__CONNECTOR_URL__</code>.</p>
+            <button class="btn btn-outline btn-sm" type="button" data-copy-url>Copy connector URL</button>
+          </article>
+          <article class="step-card">
+            <div class="step-num">2</div>
+            <h3>Add it in Claude</h3>
+            <p>Open Customize → Connectors → Add → Custom → Web, name it <b>Expense Tracker</b>, paste the URL, and keep the recommended OAuth option.</p>
+            <a class="text-link" href="https://github.com/shivampandey777/expense_tracker_mcp#use-the-live-connector-in-claude--free-web-desktop-iphone-android" target="_blank" rel="noopener">Full web, desktop &amp; phone steps →</a>
+          </article>
+          <article class="step-card">
+            <div class="step-num">3</div>
+            <h3>Sign in &amp; chat</h3>
+            <p>Approve consent and sign in with GitHub. Then tell Claude things like “spent 250 on lunch today” or “received 50000 salary”.</p>
+            <a class="btn btn-primary btn-sm" href="__AUTH_HREF__">__AUTH_LABEL__</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section light" id="dashboard">
+      <div class="container dashboard-cta-grid">
+        <div>
+          <span class="eyebrow light-eyebrow">Your visual dashboard</span>
+          <h2>Your month, at a glance.</h2>
+          <p class="section-lead">Sign in with GitHub to open your spending and earnings dashboard. First login creates your account automatically — same data your Claude connector uses.</p>
+          <ul class="check-list">
+            <li>Income vs expenses and net savings for the selected month</li>
+            <li>Category breakdown donut with spending/income tabs</li>
+            <li>6-month trend chart and month-over-month insights</li>
+            <li>Budget progress bars with over-budget alerts</li>
+            <li>Quick-add expense or income right from the dashboard</li>
+            <li>One-click CSV export of the month</li>
+          </ul>
+          <div class="hero-ctas">
+            <a class="btn btn-primary btn-lg" href="__AUTH_HREF__">__AUTH_LABEL__</a>
+            <a class="btn btn-ghost-dark btn-lg" href="https://github.com/shivampandey777/expense_tracker_mcp" target="_blank" rel="noopener">View source</a>
+          </div>
+        </div>
+        <div class="mini-dash" aria-hidden="true">
+          <div class="mini-card mini-main">
+            <div class="mini-head"><span>Monthly trend</span><span class="mini-tag">Last 6 months</span></div>
+            <div class="mini-chart">
+              <div class="mini-col"><i style="height:55%"></i><b style="height:25%"></b></div>
+              <div class="mini-col"><i style="height:70%"></i><b style="height:42%"></b></div>
+              <div class="mini-col"><i style="height:64%"></i><b style="height:34%"></b></div>
+              <div class="mini-col"><i style="height:82%"></i><b style="height:48%"></b></div>
+              <div class="mini-col"><i style="height:76%"></i><b style="height:38%"></b></div>
+              <div class="mini-col"><i style="height:90%"></i><b style="height:52%"></b></div>
+            </div>
+            <div class="mini-legend"><span><i class="key income-key"></i>Income</span><span><i class="key expense-key"></i>Expenses</span></div>
+          </div>
+          <div class="mini-card mini-side">
+            <div class="mini-head"><span>Top categories</span></div>
+            <div class="mini-cat"><span class="cat-swatch s1"></span>Food <b>42%</b></div>
+            <div class="mini-cat"><span class="cat-swatch s2"></span>Transport <b>24%</b></div>
+            <div class="mini-cat"><span class="cat-swatch s3"></span>Bills <b>19%</b></div>
+            <div class="mini-cat"><span class="cat-swatch s4"></span>Shopping <b>15%</b></div>
+          </div>
+          <div class="mini-card mini-side2">
+            <div class="mini-head"><span>Savings rate</span></div>
+            <div class="mini-big">63%</div>
+            <div class="mini-sub">of income kept this month</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section white" id="examples">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow light-eyebrow">Try saying</span>
+          <h2>Your words become clean numbers.</h2>
+        </div>
+        <div class="prompt-grid">
+          <button class="prompt-chip" type="button" data-copy="spent 250 on lunch today">“spent 250 on lunch today” <span>Food · Restaurants</span></button>
+          <button class="prompt-chip" type="button" data-copy="received 50000 salary today">“received 50000 salary today” <span>Income · Salary</span></button>
+          <button class="prompt-chip" type="button" data-copy="spent 300 on petrol yesterday">“spent 300 on petrol yesterday” <span>Transport · Fuel</span></button>
+          <button class="prompt-chip" type="button" data-copy="how much did I spend this month?">“how much did I spend this month?” <span>Summary</span></button>
+          <button class="prompt-chip" type="button" data-copy="how much did I earn this month?">“how much did I earn this month?” <span>Income summary</span></button>
+          <button class="prompt-chip" type="button" data-copy="show my monthly spending trend for the last 6 months">“show my monthly spending trend” <span>Trends</span></button>
+          <button class="prompt-chip" type="button" data-copy="set a 5000 rupee food budget for this month">“set a 5000 rupee food budget” <span>Budget</span></button>
+          <button class="prompt-chip" type="button" data-copy="find my coffee expenses">“find my coffee expenses” <span>Search</span></button>
+        </div>
+        <p class="center micro-copy">Tap a prompt to copy it, then paste it into Claude with the connector enabled.</p>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="container cta-inner">
+        <div>
+          <h2>Ready to see where your money goes?</h2>
+          <p>Connect the free MCP server and open your dashboard in under two minutes.</p>
+        </div>
+        <div class="cta-actions">
+          <button class="btn btn-light btn-lg" type="button" data-copy-url>Copy MCP URL</button>
+          <a class="btn btn-navy btn-lg" href="__AUTH_HREF__">__AUTH_LABEL__</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <div class="brand footer-brand">
+        <img src="/logo.svg" alt="" width="30" height="30">
+        <span>Expense Tracker <em>MCP</em></span>
+      </div>
+      <p>Free remote MCP server on Render + Neon. Built for natural-language personal finance.</p>
+      <div class="footer-links">
+        <a href="/dashboard">Dashboard</a>
+        <a href="https://github.com/shivampandey777/expense_tracker_mcp" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/shivampandey777/expense_tracker_mcp#use-the-live-connector-in-claude--free-web-desktop-iphone-android" target="_blank" rel="noopener">Setup guide</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/landing.js" defer></script>
+</body>
+</html>
