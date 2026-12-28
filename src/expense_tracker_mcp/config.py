@@ -104,6 +104,7 @@ class Settings(BaseSettings):
     rate_limit_ip_per_minute: int = 120
     rate_limit_user_per_minute: int = 60
     max_expenses_per_user: int = 10000
+    max_incomes_per_user: int = 10000
     max_export_rows: int = 5000
 
     database_url: SecretStr
@@ -142,6 +143,7 @@ class Settings(BaseSettings):
         "rate_limit_ip_per_minute",
         "rate_limit_user_per_minute",
         "max_expenses_per_user",
+        "max_incomes_per_user",
         "max_export_rows",
     )
     @classmethod

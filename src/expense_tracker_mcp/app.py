@@ -22,14 +22,18 @@ from .db.engine import create_database_engine, create_session_factory
 from .observability.rate_limit import FixedWindowRateLimiter, IpRateLimitMiddleware
 from .services.account import AccountService
 from .services.budgets import BudgetService
+from .services.dashboard import DashboardService
 from .services.expenses import ExpenseService
+from .services.incomes import IncomeService
 from .services.recurring import RecurringService
 from .tools.account import register_account_tools
 from .tools.budgets import register_budget_tools
 from .tools.categories import register_category_tools
 from .tools.common import ToolGuards
 from .tools.expenses import register_expense_tools
+from .tools.incomes import register_income_tools
 from .tools.recurring import register_recurring_tools
+from .web.routes import register_web_routes
 
 logger = logging.getLogger(__name__)
 
@@ -78,14 +82,27 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
         provider=settings.auth_provider_name,
         guards=guards,
     )
+    expense_service = ExpenseService(
+        session_factory,
+        default_currency=settings.default_currency,
+        max_expenses_per_user=settings.max_expenses_per_user,
+        max_export_rows=settings.max_export_rows,
+    )
     register_expense_tools(
         mcp,
-        expense_service=ExpenseService(
-            session_factory,
-            default_currency=settings.default_currency,
-            max_expenses_per_user=settings.max_expenses_per_user,
-            max_export_rows=settings.max_export_rows,
-        ),
+        expense_service=expense_service,
+        provider=settings.auth_provider_name,
+        guards=guards,
+    )
+    income_service = IncomeService(
+        session_factory,
+        default_currency=settings.default_currency,
+        max_incomes_per_user=settings.max_incomes_per_user,
+        max_export_rows=settings.max_export_rows,
+    )
+    register_income_tools(
+        mcp,
+        income_service=income_service,
         provider=settings.auth_provider_name,
         guards=guards,
     )
@@ -106,6 +123,16 @@ def build_mcp(settings: Settings) -> tuple[FastMCP, AsyncEngine]:
         ),
         provider=settings.auth_provider_name,
         guards=guards,
+    )
+    register_web_routes(
+        mcp,
+        settings=settings,
+        auth_provider=auth_provider,
+        expense_service=expense_service,
+        income_service=income_service,
+        dashboard_service=DashboardService(
+            session_factory, default_currency=settings.default_currency
+        ),
     )
 
     @mcp.custom_route(LOGO_PATH, methods=["GET"])

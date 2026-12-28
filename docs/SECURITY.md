@@ -1,7 +1,7 @@
 # Security, Privacy, and Operations
 
-- **Status:** Phase 3 hardening implemented (2026-12-25)
-- **Scope:** deployed service `https://expense-tracker-mcp-r84n.onrender.com/mcp`
+- **Status:** Phase 3 hardening implemented (2026-12-25); website, dashboard, and income tracking added in Phase 6 (2026-12-28)
+- **Scope:** deployed service `https://expense-tracker-mcp-r84n.onrender.com` (MCP at `/mcp`, website at `/`, dashboard at `/dashboard`)
 
 ## 1. Tenant isolation
 
@@ -17,8 +17,8 @@ Defense in depth:
    SELECT set_config('app.user_id', '<user uuid>', true);
    ```
 
-   `expense_app` is a non-login, non-owner, `NOBYPASSRLS` role. `users`, `user_preferences`, and `expenses` have RLS enabled and forced, with policies `column = app_current_user_id()`. Without `app.user_id`, the app role sees zero rows; cross-tenant writes fail the `WITH CHECK` policy. Both settings are transaction-local and reset automatically.
-3. **Non-owner DML only** — `expense_app` has only `SELECT, UPDATE` on `users` (no insert/delete) and `SELECT, INSERT, UPDATE, DELETE` on `user_preferences`/`expenses`; it has no privileges on `oauth_kv_store`.
+   `expense_app` is a non-login, non-owner, `NOBYPASSRLS` role. `users`, `user_preferences`, `expenses`, `incomes`, `budgets`, and `recurring_expenses` have RLS enabled and forced, with policies `column = app_current_user_id()`. Without `app.user_id`, the app role sees zero rows; cross-tenant writes fail the `WITH CHECK` policy. Both settings are transaction-local and reset automatically.
+3. **Non-owner DML only** — `expense_app` has only `SELECT, UPDATE` on `users` (no insert/delete) and `SELECT, INSERT, UPDATE, DELETE` on `user_preferences`/`expenses`/`incomes`/`budgets`/`recurring_expenses`; it has no privileges on `oauth_kv_store`.
 
 Proven by `tests/integration/test_rls.py`: unscoped `SELECT`, `UPDATE`, `DELETE`, and forged `INSERT`/owner-change attempts as `expense_app` cannot read or modify another user's rows.
 
@@ -30,10 +30,11 @@ Defaults (configurable through environment variables; validated positive):
 | --- | --- | --- |
 | `RATE_LIMIT_IP_PER_MINUTE` | 120/min | HTTP/OAuth requests per client IP; `/healthz` exempt; uses `X-Forwarded-For` only when `TRUST_PROXY_HEADERS=true` (set on Render) |
 | `RATE_LIMIT_USER_PER_MINUTE` | 60/min | MCP tool calls per authenticated user |
-| `MAX_EXPENSES_PER_USER` | 10,000 | Rows per user; adds rejected at limit |
+| `MAX_EXPENSES_PER_USER` | 10,000 | Expense rows per user; adds rejected at limit |
+| `MAX_INCOMES_PER_USER` | 10,000 | Income rows per user; adds rejected at limit |
 | `MAX_EXPORT_ROWS` | 5,000 | Rows per export call; suggest narrowing dates if exceeded |
 
-Other bounds: list page size 1–50, category ≤ 64 chars, note ≤ 500 chars, amount ≤ 1,000,000,000 major units and exact currency precision, summary range ≤ 3,660 days, dates 1900-01-01 to 2100-12-31, OAuth DCR client registration TTL 30 days (`OAUTH_CLIENT_REGISTRATION_TTL_SECONDS`), request body limit 4 MiB (FastMCP default).
+Other bounds: list page size 1–50, category ≤ 64 chars, note ≤ 500 chars, amount ≤ 1,000,000,000 major units and exact currency precision, summary range ≤ 3,660 days, dates 1900-01-01 to 2100-12-31, OAuth DCR client registration TTL 30 days (`OAUTH_CLIENT_REGISTRATION_TTL_SECONDS`), request body limit 4 MiB (FastMCP default), dashboard quick-add body ≤ 64 KiB, dashboard export ≤ 5,000 rows per month.
 
 **Limitation:** rate-limit counters are in-memory per process. They reset on restart/redeploy and are not shared across instances. This matches the single-instance Render Free deployment; move to Postgres/Key Value-backed counters if scaling out.
 
@@ -46,13 +47,21 @@ Other bounds: list page size 1–50, category ≤ 64 chars, note ≤ 500 chars, 
 - Production Host/Origin protection is strict for the public hostname; `/healthz` and OAuth discovery are the only unauthenticated surfaces.
 - Production runs with `mask_error_details=True`; expected domain failures are converted to `ToolError` with safe messages, unexpected errors are masked.
 
+### Website and dashboard session security (Phase 6)
+
+- `/dashboard/login` registers our own public OAuth client (`expense-tracker-dashboard-*`, redirect URI `${BASE_URL}/dashboard/callback`) with the same server authorization flow, then completes PKCE S256 and authorization-code exchange server-side. The resulting dashboard session is a signed HttpOnly cookie (`et_session`, SameSite=Lax, Secure on HTTPS, 7-day TTL) whose HMAC key is derived from `JWT_SIGNING_KEY` with a separate domain label; rotating `JWT_SIGNING_KEY` invalidates dashboard sessions.
+- Dashboard pages and APIs are never public: `/dashboard` redirects to `/?signin=required` without a valid session, and `/api/dashboard/*` returns 401 JSON. All service calls use `enforce_user_scope`, so Postgres RLS applies to dashboard reads, quick add, and CSV export.
+- `POST /api/dashboard/transactions` requires a per-session CSRF token in `X-CSRF-Token` (double-checked with constant-time compare) plus a JSON content-type and a 64 KiB body cap.
+- Website HTML sets `Content-Security-Policy` (`default-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Cache-Control: no-store`. No third-party scripts, fonts, or CDNs are loaded.
+- Public website assets are limited to static `/static/site.css`, `/static/landing.js`, `/static/dashboard.js`, `/logo.svg`, and `/favicon.ico`; no user data is embedded in the landing page.
+
 ## 4. Privacy and data handling
 
-What is stored: GitHub numeric subject + login, currency/timezone preferences, expense rows, and encrypted OAuth records. The app does not request or store email addresses, and never logs amounts, notes, tokens, or authorization codes.
+What is stored: GitHub numeric subject + login, currency/timezone preferences, expense rows, income rows, budgets, recurring templates, and encrypted OAuth records. The app does not request or store email addresses, and never logs amounts, notes, tokens, or authorization codes.
 
 - **Structured logs:** JSON records with a redaction filter for `Bearer …`, `access_token`/`refresh_token`/`client_secret`/`code` query values, GitHub tokens (`ghp_…`, `github_pat_…`), and JWTs. Uvicorn access logs strip query strings so OAuth codes never appear.
-- **Export:** `export_expenses` returns the caller's own expenses as JSON or CSV, optionally date-filtered.
-- **Deletion:** `delete_expense` removes one row; `delete_all_my_data(confirm="DELETE ALL")` removes all expenses and preferences for the caller. The minimal `users` row remains so the user can start fresh.
+- **Export:** `export_expenses` and `export_incomes` return the caller's own rows as JSON or CSV; the dashboard also offers a monthly CSV for the selected currency.
+- **Deletion:** `delete_expense`/`delete_income` remove one row; `delete_all_my_data(confirm="DELETE ALL")` removes all expenses, income rows, and preferences for the caller. The minimal `users` row remains so the user can start fresh.
 - **Backups:** Neon Free provides only a 6-hour restore window and no managed backups. Users should use `export_expenses` for their own backup. Do not treat the database as an archive.
 
 ## 5. Key rotation
@@ -97,6 +106,8 @@ Never commit secrets. Change them in Render → `expense_tracker_mcp` → Enviro
 - [x] RLS enabled and forced on `users`, `user_preferences`, and `expenses`; app uses non-owner `expense_app` role inside transactions.
 - [x] Dependency audit (`pip-audit`) and secret scan (`gitleaks`) gates are in CI; `pip-audit` is clean locally.
 - [x] Production error masking and user-facing tool errors are in place.
+- [x] Dashboard APIs require a signed HttpOnly session; quick add requires the per-session CSRF token; website responses send CSP/nosniff/frame-deny headers; no third-party scripts.
+- [x] Income rows are RLS-protected, covered by cross-user tests, included in delete-all, and exportable.
 - [x] Free-tier limits and the 6-hour Neon restore window are documented.
 - [~] Branch protection on `dev` and `main` — active ruleset `main` blocks deletion and force-pushes on both, **but its required-status-checks list is empty**; add `quality` and `secret-scan` in the ruleset UI (manual owner step below).
 

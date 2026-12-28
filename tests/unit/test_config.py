@@ -193,6 +193,7 @@ def test_rate_limit_and_quota_defaults_and_validation() -> None:
     assert settings.rate_limit_ip_per_minute == 120
     assert settings.rate_limit_user_per_minute == 60
     assert settings.max_expenses_per_user == 10000
+    assert settings.max_incomes_per_user == 10000
     assert settings.max_export_rows == 5000
     assert settings.trust_proxy_headers is False
 
@@ -200,16 +201,19 @@ def test_rate_limit_and_quota_defaults_and_validation() -> None:
         rate_limit_ip_per_minute=10,
         rate_limit_user_per_minute=5,
         max_expenses_per_user=50,
+        max_incomes_per_user=40,
         max_export_rows=20,
         trust_proxy_headers=True,
     )
     assert custom.rate_limit_ip_per_minute == 10
+    assert custom.max_incomes_per_user == 40
     assert custom.max_export_rows == 20
 
     for field in (
         "rate_limit_ip_per_minute",
         "rate_limit_user_per_minute",
         "max_expenses_per_user",
+        "max_incomes_per_user",
         "max_export_rows",
     ):
         with pytest.raises(ValidationError, match="must be positive"):

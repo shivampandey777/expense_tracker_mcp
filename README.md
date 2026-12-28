@@ -6,7 +6,22 @@
 
 Track personal expenses in natural language from Claude (web, desktop, and mobile) over a remote MCP server, with GitHub OAuth and isolated per-user data.
 
-**Status:** v1.1.0 — launched. Search, monthly trends, canonical categories with subcategories, budgets, recurring expenses, security hardening, and Claude onboarding are complete. The service is live on Render + Neon and connected to Claude via GitHub OAuth.
+**Status:** v1.2.0 — launched. Income tracking, a visual web dashboard, search, monthly trends, canonical categories with subcategories, budgets, recurring expenses, security hardening, and Claude onboarding are complete. The service is live on Render + Neon and connected to Claude via GitHub OAuth.
+
+## Website and visual dashboard
+
+**Home page:** <https://expense-tracker-mcp-r84n.onrender.com/>  
+**Your dashboard:** <https://expense-tracker-mcp-r84n.onrender.com/dashboard> — click **Sign in with GitHub** (first login creates your account automatically; no separate sign-up form).
+
+The website is served by the same free Render service as the MCP server:
+
+- **Landing page** — copy the MCP URL, step-by-step setup for web/desktop/phone, feature tour, and example prompts you can tap to copy.
+- **Visual dashboard** — income vs expenses, net saved, savings rate, a 6-month income-vs-spending bar chart, category donut with spending/income tabs, budget progress bars with over-budget alerts, automatic insights, and recent transactions.
+- **Quick add** — add an expense (with subcategory) or income right from the dashboard.
+- **CSV export** — download the selected month and currency as a spreadsheet-safe CSV.
+- **Income tracking** — record earnings in Claude too (“received 50000 salary today”) with canonical income categories: `salary`, `freelance`, `business`, `investments`, `rental`, `gifts`, `refunds`, `other`.
+
+The dashboard signs you in through the same GitHub OAuth flow as the MCP connector, with an HttpOnly signed session cookie and CSRF-protected writes. Amounts are never summed across currencies: pick a currency in the dashboard to view that currency's visuals.
 
 ## Use the live connector in Claude — free (web, desktop, iPhone, Android)
 
@@ -118,7 +133,8 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | --- | --- |
 | `whoami` | Signed-in account details; provisions the user row on first call |
 | `get_profile`, `set_preferences` | Default currency (ISO 4217) and IANA timezone |
-| `get_categories` | Canonical categories and their subcategories |
+| `get_categories` | Canonical expense categories and their subcategories |
+| `get_income_categories` | Canonical income categories |
 | `add_expense` | Add one expense in major units with optional category alias, subcategory, currency, date, note, and idempotency UUID |
 | `list_expenses` | Filter by inclusive dates, category, and subcategory; newest first, cursor pagination (max 50 per page) |
 | `search_expenses` | Case-insensitive text search over notes, categories, and subcategories, with date/category/subcategory filters and cursor pagination |
@@ -127,10 +143,14 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 | `update_expense` | Partial update; changing currency requires an explicit new amount; changing category clears the old subcategory unless a new one is given |
 | `delete_expense` | Permanently delete one expense owned by the caller |
 | `export_expenses` | Export the caller's expenses as JSON or CSV, optionally filtered by date, category, and subcategory; CSV cells are formula-injection sanitized |
-| `delete_all_my_data` | Erase all of the caller's expenses and preferences after explicit `DELETE ALL` confirmation |
+| `add_income`, `list_incomes`, `get_income_summary` | Record earnings and summarize income by category, day, or month (never summed across currencies) |
+| `delete_income`, `export_incomes` | Delete or export the caller's income entries |
+| `delete_all_my_data` | Erase all of the caller's expenses, income entries, and preferences after explicit `DELETE ALL` confirmation |
 | `set_budget`, `get_budget_status` | Monthly per-category limits and limit-vs-spent status (same-currency comparison, over-budget flag) |
 | `add_recurring_expense`, `list_recurring_expenses`, `delete_recurring_expense` | Manage monthly recurring templates (day 1–28) with optional subcategory |
 | `run_due_recurring_expenses` | Idempotently post the month's due templates as real expenses |
+
+**Website endpoints:** `/` (landing), `/dashboard` (private visual dashboard), `/dashboard/login` and `/dashboard/logout` (GitHub OAuth session), `/api/dashboard/overview`, `/api/dashboard/transactions` (CSRF-protected quick add), `/api/dashboard/export.csv`, and `/static/*`. All dashboard data is scoped to the signed-in GitHub user and enforced by the same Postgres row-level security as MCP tools.
 
 **Categories and subcategories:** expenses, budgets, and recurring templates use a fixed canonical taxonomy (`food`, `transport`, `bills`, `shopping`, `health`, `entertainment`, `education`, `travel`, `subscriptions`, `personal`, `other`), each with a known subcategory list (`get_categories` returns it). Common variants such as `Food & Dining` → `food`, `Transportation` → `transport`, `utilities` → `bills`, and `Petrol` → `fuel` are mapped automatically so reports stay consistent; unknown categories or subcategories are rejected with the valid choices. Existing rows created before v1.1.0 keep their stored category text unchanged.
 

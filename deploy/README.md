@@ -60,6 +60,7 @@ Add these in Render → Environment. `PORT` is injected by Render automatically;
 | `RATE_LIMIT_IP_PER_MINUTE` | `120` (optional; default shown) |
 | `RATE_LIMIT_USER_PER_MINUTE` | `60` (optional; default shown) |
 | `MAX_EXPENSES_PER_USER` | `10000` (optional; default shown) |
+| `MAX_INCOMES_PER_USER` | `10000` (optional; default shown) |
 | `MAX_EXPORT_ROWS` | `5000` (optional; default shown) |
 | `DATABASE_URL` | Neon pooled connection string |
 | `GITHUB_CLIENT_ID` | From step 3 |

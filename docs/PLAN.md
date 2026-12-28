@@ -268,7 +268,7 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` → `dev` �
 
 **Branch:** `feature/phase-5-search-trends-categories`
 
-**Implementation status (2026-12-25):** Phase 5 implemented on the feature branch: canonical category/subcategory taxonomy with aliases and strict validation (`domain/categories.py`), `get_categories`, `search_expenses` (escaped literal ILIKE over notes/categories/subcategories with filters and cursor pagination), `get_monthly_trends` (1–24 month zero-filled per-currency buckets in the user's timezone), `group_by="subcategory"` and filters in `get_spending_summary`, `subcategory` on expenses/recurring templates/exports/imports of tool args, and migration `0005_expense_subcategory` (nullable columns + index, RLS unchanged). 195 tests pass. Pending: PR merge to `dev` and `main`, Render deploy of migration `0005_expense_subcategory`, live verification, and tag `v1.1.0`.
+**Implementation status (2026-12-25):** Phase 5 implemented on the feature branch: canonical category/subcategory taxonomy with aliases and strict validation (`domain/categories.py`), `get_categories`, `search_expenses` (escaped literal ILIKE over notes/categories/subcategories with filters and cursor pagination), `get_monthly_trends` (1–24 month zero-filled per-currency buckets in the user's timezone), `group_by="subcategory"` and filters in `get_spending_summary`, `subcategory` on expenses/recurring templates/exports/imports of tool args, and migration `0005_expense_subcategory` (nullable columns + index, RLS unchanged). 195 tests pass. Merged through PR #1/#2, deployed, live verified, and tagged `v1.1.0`.
 
 **Deliverables**
 - Search expenses by text across notes, categories, and subcategories with date/category/subcategory filters and pagination.
@@ -280,6 +280,23 @@ Each phase is one feature branch cut from `dev`, merged `feature/*` → `dev` �
 - Search escaping treats `%`, `_`, and `\` literally; cross-user isolation holds for search and trends.
 - Monthly trends are zero-filled and never sum across currencies; existing budgets and recurring templates continue to work with canonical categories.
 - Local migration `0005_expense_subcategory`, full test suite, lint, and type checks pass; live deploy verified after merge.
+
+### Phase 6 — Website, visual dashboard, and income tracking
+
+**Branch:** `feature/phase-6-dashboard-incomes`
+
+**Implementation status (2026-12-28):** Phase 6 implemented on the feature branch: public landing page at `/` and private visual dashboard at `/dashboard` served by the existing Render web service; dashboard login reuses the server OAuth authorization flow with PKCE and a signed HttpOnly session cookie; CSRF-protected quick add and monthly CSV export; RLS-protected `incomes` table (`migration 0006_incomes`) with income categories, six new MCP tools, quota setting, and `delete_all_my_data` coverage. 225 tests pass. Pending: PR merge to `dev` and `main`, Render deploy of migration `0006_incomes`, live website verification, and tag `v1.2.0`.
+
+**Deliverables**
+- Public home page with connector URL, setup steps, features, and copyable prompts.
+- GitHub sign-in/sign-up, visual spend/earnings dashboard (stat cards, trends, category donut, budgets, insights, recent transactions), quick add, and CSV export.
+- Income tracking end to end alongside expenses with canonical income categories and privacy controls.
+
+**Exit criteria**
+- Website and dashboard work without paid services or third-party scripts; no data leakage between GitHub accounts.
+- Dashboard session, CSRF, CSP, and API input validation are covered by tests.
+- Income rows are RLS-protected, included in delete-all, and exportable via MCP and dashboard CSV.
+- Local migration `0006_incomes`, full test suite, lint, type checks, package build, smoke test, and visual responsive checks pass; live deploy verified after merge.
 
 ### 3.1 Branch, merge, and review workflow
 

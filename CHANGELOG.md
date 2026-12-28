@@ -2,10 +2,22 @@
 
 All notable changes to Expense Tracker MCP are documented here.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-28
 
 ### Added
+- Landing website served at `/` with the live MCP connector URL and copy buttons, setup steps for web/desktop/phone, feature tour, and tap-to-copy example prompts.
+- Private visual dashboard at `/dashboard` with GitHub OAuth login through the existing server authorization flow, HttpOnly signed session cookie (HMAC key derived from `JWT_SIGNING_KEY`), 7-day session, and CSRF-protected writes.
+- Dashboard visuals: income, expenses, net saved, savings rate, 6-month income-vs-expenses bar chart, category donut with spending/income tabs, budget progress bars with over-budget alerts, automatic insights, recent transactions, and empty-state onboarding.
+- Dashboard quick-add form for expenses (with subcategory) and income via `POST /api/dashboard/transactions`, plus monthly CSV export at `GET /api/dashboard/export.csv`.
+- Income tracking: `migration 0006_incomes` adds the RLS-protected `incomes` table (forced policy under `expense_app`); tools `get_income_categories`, `add_income`, `list_incomes`, `get_income_summary`, `delete_income`, and `export_incomes`.
+- Canonical income categories with aliases: `salary`, `freelance`, `business`, `investments`, `rental`, `gifts`, `refunds`, `other`.
+- `MAX_INCOMES_PER_USER` quota (default 10,000) and income removal in `delete_all_my_data` (`deleted_incomes` field in the response).
 - Original project logo (`assets/logo.svg`), shown in the README and served at `/logo.svg`; the MCP server advertises it as its icon so OAuth consent pages show the Expense Tracker MCP logo.
+
+### Changed
+- README top section now covers the website/dashboard and links to the deployed home page; local smoke test also exercises income tools.
+- Security headers on website routes (Content-Security-Policy, nosniff, frame deny); dashboard and API responses are `no-store`.
+- Version bumped to `1.2.0`; 225 tests passing (unit, integration, RLS, auth, protocol, web dashboard flows).
 
 ## [1.1.0] - 2026-12-25
 

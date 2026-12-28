@@ -69,6 +69,16 @@ async def test_export_and_delete_all_data_through_mcp(
                 },
             )
         )
+        _ok(
+            await call(
+                "add_income",
+                {
+                    "amount": 5000,
+                    "category": "salary",
+                    "occurred_on": "2026-12-25",
+                },
+            )
+        )
 
         exported_json = _ok(await call("export_expenses", {"format": "json"}))
         assert exported_json["format"] == "json"
@@ -103,10 +113,16 @@ async def test_export_and_delete_all_data_through_mcp(
             "confirm",
         )
         deleted = _ok(await call("delete_all_my_data", {"confirm": "DELETE ALL"}))
-        assert deleted == {"deleted_expenses": 2, "deleted_profile": True}
+        assert deleted == {
+            "deleted_expenses": 2,
+            "deleted_incomes": 1,
+            "deleted_profile": True,
+        }
 
         after = _ok(await call("list_expenses"))
         assert after["items"] == []
+        after_income = _ok(await call("list_incomes"))
+        assert after_income["items"] == []
         profile = _ok(await call("get_profile"))
         assert profile == {"default_currency": "INR", "timezone": "UTC"}
 
