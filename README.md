@@ -170,7 +170,7 @@ Every tool derives the caller from the verified token; tool arguments never incl
 
 ### Known free-tier limits and design boundaries
 
-- **Render Free:** sleeps after 15 minutes idle, wakes in about a minute; 750 instance-hours/month; 0.1 CPU / 512 MB; no persistent disk (all state is in Neon).
+- **Render Free:** sleeps after 15 minutes idle, wakes in about a minute; 750 instance-hours/month; 0.1 CPU / 512 MB; no persistent disk (all state is in Neon). A scheduled GitHub Actions workflow (`.github/workflows/keep-alive.yml`) pings the static `/logo.svg` route every 5 minutes to keep the instance warm without touching Neon (so Neon Free CU-hours are not consumed). GitHub may delay scheduled runs under load, and scheduled workflows can be disabled after 60 days without repository activity — re-enable the workflow from the Actions tab if that happens. One always-on Render service uses about 744 instance-hours in a 31-day month against the 750-hour Free allowance.
 - **Neon Free:** 1 GB storage, 100 CU-hours/month per project, scales to zero after 5 minutes, **6-hour restore window** (no long-term backups).
 - **Recurring expenses are posted on demand**, not by a background scheduler (Render Free has no always-on worker). Ask Claude to "apply my recurring expenses"; templates due later in the current month are deferred, and repeated runs are idempotent.
 - Budgets compare only spending in the budget's currency for that category and month.

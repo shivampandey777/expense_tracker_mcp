@@ -1,0 +1,28 @@
+name: Keep alive
+
+on:
+  schedule:
+    # GitHub Actions cron has a 5-minute minimum. Ping the static logo route
+    # (never /healthz) so Render stays warm without consuming Neon CU-hours.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Render static logo route
+        run: |
+          curl --fail --silent --show-error --location \
+            --max-time 60 --retry 2 --retry-delay 10 --retry-all-errors \
+            --write-out "keep-alive: HTTP %{http_code} in %{time_total}s\n" \
+            --output /dev/null \
+            https://expense-tracker-mcp-r84n.onrender.com/logo.svg
