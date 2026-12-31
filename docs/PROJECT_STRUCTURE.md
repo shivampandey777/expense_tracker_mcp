@@ -6,7 +6,7 @@ This is the production layout. Phase 0 created the directories and repo-level co
 expense_tracker_mcp/
 ├── .github/
 │   ├── workflows/ci.yml            # Quality checks, pip-audit, gitleaks secret scan
-│   ├── workflows/keep-alive.yml    # 5-minute cron pinging /logo.svg so Render Free stays warm
+│   ├── workflows/keep-alive.yml    # 10-minute cron pinging /logo.svg so Render Free stays warm
 │   ├── ISSUE_TEMPLATE/             # Bug report + feature request templates
 │   └── pull_request_template.md    # Test evidence + security + review checklist
 ├── assets/
