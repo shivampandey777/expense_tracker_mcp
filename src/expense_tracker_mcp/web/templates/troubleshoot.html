@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Troubleshooting — Expense Tracker MCP</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg">
+  <link rel="stylesheet" href="/static/site.css">
+</head>
+<body class="troubleshoot-page">
+  <header class="site-header">
+    <div class="container nav-row">
+      <a class="brand" href="/" aria-label="Expense Tracker MCP home">
+        <img src="/logo.svg" alt="" width="38" height="38">
+        <span>Expense Tracker <em>MCP</em></span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/">Home</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="https://github.com/shivampandey777/expense_tracker_mcp" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="troubleshoot-main">
+    <div class="container troubleshoot-container">
+      <div class="troubleshoot-head">
+        <span class="eyebrow light-eyebrow">Connection help</span>
+        <h1>Troubleshoot connection errors</h1>
+        <p class="section-lead">If Claude says the connector is unavailable, use these checks to find out whether the problem is on the server or in the client session.</p>
+      </div>
+
+      <section class="status-panel" aria-live="polite">
+        <div class="status-panel-head">
+          <h2>Live service status</h2>
+          <button class="btn btn-outline btn-sm" type="button" id="status-refresh">Refresh</button>
+        </div>
+        <div id="status-summary" class="status-summary">Checking service status…</div>
+        <dl id="status-list" class="status-list"></dl>
+        <p class="micro-copy">This page checks <code>/api/status</code> and <code>/healthz</code> without signing you in.</p>
+      </section>
+
+      <section class="url-box troubleshoot-url" role="group" aria-label="MCP connector URL">
+        <div class="url-label">Your MCP connector URL (must end with /mcp)</div>
+        <div class="url-row">
+          <code id="connector-url">__CONNECTOR_URL__</code>
+          <button class="btn btn-copy" type="button" id="copy-connector">Copy URL</button>
+        </div>
+      </section>
+
+      <div class="troubleshoot-grid">
+        <article class="troubleshoot-card">
+          <h2>If Claude cannot call the connector</h2>
+          <p class="troubleshoot-note">If the request never reaches this server, the server cannot return an error to Claude. The message you see comes from your Claude client, so fix it on the client side:</p>
+          <ol class="troubleshoot-steps">
+            <li><strong>Check the URL.</strong> It must be exactly <code>__CONNECTOR_URL__</code>, including <code>/mcp</code>.</li>
+            <li><strong>Reconnect the connector.</strong> Open Claude settings → Connectors → Expense Tracker → disconnect/remove, then add it again with the URL above and approve GitHub sign-in.</li>
+            <li><strong>Enable it for the chat.</strong> Start a new chat, open the tools/connectors menu, make sure Expense Tracker is toggled on, then ask: <em>“Show my expense tracker profile.”</em></li>
+            <li><strong>Refresh the client after reconnecting.</strong> Close and reopen the chat or app so it reloads the tool list.</li>
+            <li><strong>Check your connection.</strong> Disable VPN/proxy blockers for <code>__BASE_URL__</code> and allow third-party sign-in redirects.</li>
+          </ol>
+        </article>
+
+        <article class="troubleshoot-card">
+          <h2>If the website dashboard sign-in fails</h2>
+          <ol class="troubleshoot-steps">
+            <li>Open <a class="text-link" href="/dashboard/login">Sign in with GitHub</a> again in the same browser.</li>
+            <li>Allow cookies for <code>__BASE_URL__</code>; the sign-in flow uses a short-lived HttpOnly cookie.</li>
+            <li>If your sign-in link expired, start from <code>/dashboard/login</code> instead of refreshing an old callback URL.</li>
+            <li>Try the <a class="text-link" href="/api/status">status API</a> and <a class="text-link" href="/healthz">database health check</a> to see whether the server is up.</li>
+          </ol>
+        </article>
+
+        <article class="troubleshoot-card">
+          <h2>What server errors include</h2>
+          <ul class="check-list troubleshoot-list">
+            <li><strong>Reference ID:</strong> every response has an <code>X-Request-ID</code> header; error pages and API errors include the same ID in the body. Search Render logs for it to find the exact request.</li>
+            <li><strong>Hints:</strong> MCP auth failures (401/403), rate limits (429), database outages, and unexpected errors include a <code>hint</code> telling the user to retry, wait, or reconnect the connector.</li>
+            <li><strong>Tool errors:</strong> validation errors explain which field to fix; database errors ask you to wait ~30 seconds and retry, then reconnect and share the reference ID.</li>
+          </ul>
+        </article>
+
+        <article class="troubleshoot-card">
+          <h2>Status and observability endpoints</h2>
+          <ul class="troubleshoot-links">
+            <li><a class="text-link" href="/livez">/livez</a> — static liveness, no database query</li>
+            <li><a class="text-link" href="/healthz">/healthz</a> — database readiness check</li>
+            <li><a class="text-link" href="/api/status">/api/status</a> — service metadata and aggregate metrics</li>
+            <li><a class="text-link" href="/metrics">/metrics</a> — Prometheus text metrics</li>
+            <li><a class="text-link" href="https://github.com/shivampandey777/expense_tracker_mcp/issues" target="_blank" rel="noopener">Report an issue on GitHub</a> — include the reference ID and exact error text</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <div class="brand footer-brand">
+        <img src="/logo.svg" alt="" width="30" height="30">
+        <span>Expense Tracker <em>MCP</em></span>
+      </div>
+      <p>Free remote MCP server on Render + Neon. Built for natural-language personal finance.</p>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/dashboard">Dashboard</a>
+        <a href="https://github.com/shivampandey777/expense_tracker_mcp" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/troubleshoot.js" defer></script>
+</body>
+</html>

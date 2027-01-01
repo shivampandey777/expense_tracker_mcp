@@ -88,7 +88,9 @@ def test_github_mode_healthz_checks_database(test_database_url: str) -> None:
     with TestClient(app, base_url=PUBLIC_BASE_URL) as client:
         response = client.get("/healthz")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["request_id"] == response.headers["x-request-id"]
 
 
 def test_github_provider_receives_dcr_registration_ttl(

@@ -79,9 +79,12 @@ async def test_frontend_next_login_token_cors_and_quick_add(
         exported = await client.get("/api/dashboard/export.csv", headers=headers)
         assert exported.status_code == 200
         assert exported.headers.get("access-control-allow-origin") == frontend_origin
-        assert exported.headers.get("access-control-expose-headers") == (
-            "Content-Disposition"
-        )
+        exposed = exported.headers.get("access-control-expose-headers", "")
+        assert {item.strip() for item in exposed.split(",")} == {
+            "Content-Disposition",
+            "X-Request-ID",
+            "Retry-After",
+        }
         assert "frontend quick add" in exported.text
 
         invalid = await client.get(

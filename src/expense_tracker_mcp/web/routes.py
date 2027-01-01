@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -33,6 +34,7 @@ from starlette.responses import (
 from ..auth.identity import IdentityError, UserIdentity, identity_from_token
 from ..config import Settings
 from ..domain.errors import DomainError, ValidationError
+from ..observability.context import get_request_id
 from ..services.dashboard import DashboardService
 from ..services.expenses import ExpenseService
 from ..services.incomes import IncomeService
@@ -54,6 +56,7 @@ _STATIC_FILES = {
     "site.css": "text/css; charset=utf-8",
     "landing.js": "text/javascript; charset=utf-8",
     "dashboard.js": "text/javascript; charset=utf-8",
+    "troubleshoot.js": "text/javascript; charset=utf-8",
 }
 _CONTENT_SECURITY_POLICY = (
     "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
@@ -115,6 +118,35 @@ def _security_headers(*, html_response: bool, no_store: bool) -> dict[str, str]:
     return headers
 
 
+def _request_id(request: Request | None) -> str | None:
+    if request is not None:
+        value = getattr(request.state, "request_id", None)
+        if isinstance(value, str) and value:
+            return value
+    return get_request_id()
+
+
+def _error_json(
+    message: str,
+    *,
+    status_code: int,
+    code: str,
+    hint: str | None = None,
+    request: Request | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    payload: dict[str, Any] = {"error": message, "code": code}
+    if hint:
+        payload["hint"] = hint
+    request_id = _request_id(request)
+    if request_id:
+        payload["request_id"] = request_id
+    response_headers = _security_headers(html_response=False, no_store=True)
+    if headers:
+        response_headers.update(headers)
+    return JSONResponse(payload, status_code=status_code, headers=response_headers)
+
+
 def register_web_routes(
     mcp: FastMCP,
     *,
@@ -139,6 +171,7 @@ def register_web_routes(
     landing_template = _read_template("landing.html")
     dashboard_template = _read_template("dashboard.html")
     error_template = _read_template("error.html")
+    troubleshoot_template = _read_template("troubleshoot.html")
     assets: dict[str, tuple[str, str]] = {
         filename: (
             (_STATIC_DIR / filename).read_text(encoding="utf-8"),
@@ -162,13 +195,26 @@ def register_web_routes(
             headers=_security_headers(html_response=True, no_store=True),
         )
 
-    def error_page(title: str, message: str, *, status_code: int = 400) -> HTMLResponse:
+    def error_page(
+        title: str,
+        message: str,
+        *,
+        status_code: int = 400,
+        request: Request | None = None,
+    ) -> HTMLResponse:
+        request_id = _request_id(request)
+        reference_block = (
+            f'<p class="micro-copy">Reference: {html.escape(request_id)}</p>'
+            if request_id
+            else ""
+        )
         return html_page(
             error_template,
             status_code=status_code,
             replacements={
                 "__ERROR_TITLE__": html.escape(title),
                 "__ERROR_MESSAGE__": html.escape(message),
+                "__REQUEST_ID_BLOCK__": reference_block,
             },
         )
 
@@ -212,11 +258,16 @@ def register_web_routes(
             )
         )
 
-    def unauthenticated_json() -> JSONResponse:
-        return JSONResponse(
-            {"error": "Not authenticated"},
+    def unauthenticated_json(request: Request) -> JSONResponse:
+        return _error_json(
+            "Not authenticated",
             status_code=401,
-            headers=_security_headers(html_response=False, no_store=True),
+            code="not_authenticated",
+            hint=(
+                "Sign in again from the dashboard, or reconnect the Expense "
+                "Tracker connector, then retry."
+            ),
+            request=request,
         )
 
     @mcp.custom_route("/", methods=["GET"])
@@ -230,6 +281,16 @@ def register_web_routes(
                 "__CONNECTOR_URL__": html.escape(connector_url),
                 "__AUTH_HREF__": auth_href,
                 "__AUTH_LABEL__": html.escape(auth_label),
+            },
+        )
+
+    @mcp.custom_route("/troubleshoot", methods=["GET"])
+    async def troubleshoot(_: Request) -> Response:
+        return html_page(
+            troubleshoot_template,
+            replacements={
+                "__CONNECTOR_URL__": html.escape(connector_url),
+                "__BASE_URL__": html.escape(base_url),
             },
         )
 
@@ -266,7 +327,9 @@ def register_web_routes(
         try:
             next_url = validate_next_url(request.query_params.get("next"))
         except DomainError as exc:
-            return error_page("Invalid redirect", str(exc), status_code=400)
+            return error_page(
+                "Invalid redirect", str(exc), status_code=400, request=request
+            )
         client_info = OAuthClientInformationFull(
             client_id=client_id,
             client_name="Expense Tracker Dashboard",
@@ -282,8 +345,10 @@ def register_web_routes(
             logger.exception("Failed to register dashboard OAuth client")
             return error_page(
                 "Sign-in unavailable",
-                "Could not start GitHub sign-in. Please try again in a moment.",
+                "Could not start GitHub sign-in. Please try again in a moment. "
+                "If it keeps happening, open the troubleshooting page.",
                 status_code=503,
+                request=request,
             )
         verifier, challenge = _pkce_pair()
         state = secrets.token_urlsafe(24)
@@ -329,6 +394,7 @@ def register_web_routes(
                 "Sign-in cancelled",
                 "GitHub sign-in was cancelled or denied. Please try again.",
                 status_code=400,
+                request=request,
             )
             response.delete_cookie(LOGIN_COOKIE, path="/dashboard")
             return response
@@ -342,6 +408,7 @@ def register_web_routes(
                 "Sign-in expired",
                 "Your sign-in session expired or was already used. Please try again.",
                 status_code=400,
+                request=request,
             )
             response.delete_cookie(LOGIN_COOKIE, path="/dashboard")
             return response
@@ -395,8 +462,10 @@ def register_web_routes(
             logger.warning("Dashboard sign-in callback rejected", exc_info=True)
             response = error_page(
                 "Sign-in failed",
-                "We could not finish signing you in. Please try again.",
+                "We could not finish signing you in. Please try again. If it "
+                "keeps happening, open the troubleshooting page.",
                 status_code=400,
+                request=request,
             )
             response.delete_cookie(LOGIN_COOKIE, path="/dashboard")
             return response
@@ -404,8 +473,10 @@ def register_web_routes(
             logger.exception("Dashboard sign-in callback failed")
             response = error_page(
                 "Sign-in failed",
-                "We could not finish signing you in. Please try again.",
+                "We could not finish signing you in. Please try again. If it "
+                "keeps happening, open the troubleshooting page.",
                 status_code=502,
+                request=request,
             )
             response.delete_cookie(LOGIN_COOKIE, path="/dashboard")
             return response
@@ -442,7 +513,7 @@ def register_web_routes(
     async def api_dashboard_overview(request: Request) -> Response:
         auth_session = load_api_session(request)
         if auth_session is None:
-            return unauthenticated_json()
+            return unauthenticated_json(request)
         session, _via_bearer = auth_session
         month = request.query_params.get("month") or None
         currency = request.query_params.get("currency") or None
@@ -450,10 +521,12 @@ def register_web_routes(
         try:
             months = int(months_raw) if months_raw is not None else 6
         except ValueError:
-            return JSONResponse(
-                {"error": "months must be an integer"},
+            return _error_json(
+                "months must be an integer",
                 status_code=400,
-                headers=_security_headers(html_response=False, no_store=True),
+                code="validation_error",
+                hint="Pass months as a whole number between 1 and 24.",
+                request=request,
             )
         try:
             overview = await dashboard_service.get_overview(
@@ -463,10 +536,12 @@ def register_web_routes(
                 currency=currency,
             )
         except DomainError as exc:
-            return JSONResponse(
-                {"error": str(exc)},
+            return _error_json(
+                str(exc),
                 status_code=400,
-                headers=_security_headers(html_response=False, no_store=True),
+                code="validation_error",
+                hint="Check the requested month, currency, and months value.",
+                request=request,
             )
         return JSONResponse(
             overview.model_dump(mode="json"),
@@ -477,42 +552,53 @@ def register_web_routes(
     async def api_dashboard_transactions(request: Request) -> Response:
         auth_session = load_api_session(request)
         if auth_session is None:
-            return unauthenticated_json()
+            return unauthenticated_json(request)
         session, via_bearer = auth_session
         if not via_bearer:
             csrf_header = request.headers.get("x-csrf-token", "")
             if not csrf_header or not hmac.compare_digest(
                 csrf_header, session.csrf_token
             ):
-                return JSONResponse(
-                    {"error": "Invalid CSRF token. Refresh the page and try again."},
+                return _error_json(
+                    "Invalid CSRF token. Refresh the page and try again.",
                     status_code=403,
-                    headers=_security_headers(html_response=False, no_store=True),
+                    code="invalid_csrf",
+                    hint=(
+                        "Refresh the page and submit again. If your session "
+                        "expired, sign in again."
+                    ),
+                    request=request,
                 )
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
                 if int(content_length) > _MAX_JSON_BODY_BYTES:
-                    return JSONResponse(
-                        {"error": "Request body too large"},
+                    return _error_json(
+                        "Request body too large",
                         status_code=413,
-                        headers=_security_headers(html_response=False, no_store=True),
+                        code="payload_too_large",
+                        hint="Send a smaller request body.",
+                        request=request,
                     )
             except ValueError:
                 pass
         try:
             body = await request.json()
         except Exception:
-            return JSONResponse(
-                {"error": "Invalid JSON body"},
+            return _error_json(
+                "Invalid JSON body",
                 status_code=400,
-                headers=_security_headers(html_response=False, no_store=True),
+                code="invalid_json",
+                hint="Send a valid JSON object.",
+                request=request,
             )
         if not isinstance(body, dict):
-            return JSONResponse(
-                {"error": "Invalid JSON body"},
+            return _error_json(
+                "Invalid JSON body",
                 status_code=400,
-                headers=_security_headers(html_response=False, no_store=True),
+                code="invalid_json",
+                hint="Send a valid JSON object.",
+                request=request,
             )
         try:
             result = await _add_dashboard_transaction(
@@ -522,10 +608,12 @@ def register_web_routes(
                 income_service=income_service,
             )
         except DomainError as exc:
-            return JSONResponse(
-                {"error": str(exc)},
+            return _error_json(
+                str(exc),
                 status_code=400,
-                headers=_security_headers(html_response=False, no_store=True),
+                code="validation_error",
+                hint="Check the amount, category, currency, and date and retry.",
+                request=request,
             )
         return JSONResponse(
             {"ok": True, "transaction": result},
@@ -537,7 +625,7 @@ def register_web_routes(
     async def api_dashboard_export(request: Request) -> Response:
         auth_session = load_api_session(request)
         if auth_session is None:
-            return unauthenticated_json()
+            return unauthenticated_json(request)
         session, _via_bearer = auth_session
         month = request.query_params.get("month") or None
         currency = request.query_params.get("currency") or None
@@ -546,10 +634,12 @@ def register_web_routes(
                 session.identity, month=month, currency=currency
             )
         except DomainError as exc:
-            return JSONResponse(
-                {"error": str(exc)},
+            return _error_json(
+                str(exc),
                 status_code=400,
-                headers=_security_headers(html_response=False, no_store=True),
+                code="validation_error",
+                hint="Check the requested month and currency.",
+                request=request,
             )
         headers = _security_headers(html_response=False, no_store=True)
         headers["Content-Disposition"] = f'attachment; filename="{filename}"'
@@ -610,19 +700,32 @@ async def _try_fast_github_login(
 async def _github_identity_from_access_token(
     access_token: str, *, provider_name: str
 ) -> UserIdentity:
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(
-                "https://api.github.com/user",
-                headers={
-                    "Authorization": f"Bearer {access_token}",
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "ExpenseTrackerMCP",
-                },
-            )
-    except httpx.HTTPError as exc:
-        raise ValueError("GitHub user lookup failed") from exc
-    if response.status_code != 200:
+    response: httpx.Response | None = None
+    last_error: httpx.HTTPError | None = None
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(
+                    "https://api.github.com/user",
+                    headers={
+                        "Authorization": f"Bearer {access_token}",
+                        "Accept": "application/vnd.github+json",
+                        "User-Agent": "ExpenseTrackerMCP",
+                    },
+                )
+        except httpx.HTTPError as exc:
+            last_error = exc
+            if attempt == 0:
+                await asyncio.sleep(0.25)
+                continue
+            raise ValueError("GitHub user lookup failed") from exc
+        if response.status_code in {502, 503, 504} and attempt == 0:
+            await asyncio.sleep(0.25)
+            continue
+        break
+    if response is None or response.status_code != 200:
+        if last_error is not None:
+            raise ValueError("GitHub user lookup failed") from last_error
         raise ValueError("GitHub user lookup failed")
     try:
         data = response.json()

@@ -118,6 +118,12 @@ def test_database_url_scheme_is_validated() -> None:
         make_settings(database_url="mysql://user:pass@localhost/db")
 
 
+def test_log_level_is_normalized_and_validated() -> None:
+    assert make_settings(log_level="debug").log_level == "DEBUG"
+    with pytest.raises(ValidationError, match="LOG_LEVEL"):
+        make_settings(log_level="verbose")
+
+
 def test_scopes_and_allowed_hosts_are_parsed() -> None:
     settings = make_settings(
         **github_overrides(

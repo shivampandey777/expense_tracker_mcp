@@ -76,7 +76,11 @@ def client_ip_from_scope(scope: Scope, *, trust_proxy_headers: bool) -> str:
 
 
 class IpRateLimitMiddleware:
-    """ASGI middleware that applies a per-IP limit, excluding /healthz probes."""
+    """ASGI middleware that applies a per-IP limit.
+
+    Health, liveness, and the static keep-alive logo are exempt so monitoring
+    probes never consume a user's request budget or trigger false 429s.
+    """
 
     def __init__(
         self,
@@ -84,7 +88,7 @@ class IpRateLimitMiddleware:
         *,
         limiter: FixedWindowRateLimiter,
         trust_proxy_headers: bool = False,
-        exempt_paths: tuple[str, ...] = ("/healthz",),
+        exempt_paths: tuple[str, ...] = ("/healthz", "/livez", "/logo.svg"),
     ) -> None:
         self.app = app
         self.limiter = limiter
@@ -98,8 +102,21 @@ class IpRateLimitMiddleware:
         ip = client_ip_from_scope(scope, trust_proxy_headers=self.trust_proxy_headers)
         decision = await self.limiter.check(f"ip:{ip}")
         if not decision.allowed:
+            state = scope.get("state")
+            request_id = state.get("request_id") if isinstance(state, dict) else None
+            payload: dict[str, object] = {
+                "detail": "Too many requests",
+                "error": "rate_limited",
+                "hint": (
+                    f"Wait {decision.retry_after} seconds before retrying. If your "
+                    "client is retrying automatically, pause requests and try again "
+                    "after the wait."
+                ),
+            }
+            if isinstance(request_id, str) and request_id:
+                payload["request_id"] = request_id
             response = JSONResponse(
-                {"detail": "Too many requests"},
+                payload,
                 status_code=429,
                 headers={"Retry-After": str(decision.retry_after)},
             )
