@@ -31,9 +31,7 @@ class Metrics:
     def record_request(self, route_group: str) -> None:
         with self._lock:
             self.requests_total += 1
-            self.route_groups[route_group] = (
-                self.route_groups.get(route_group, 0) + 1
-            )
+            self.route_groups[route_group] = self.route_groups.get(route_group, 0) + 1
 
     def record_response(self, status_code: int) -> None:
         status_class = f"{status_code // 100}xx"
@@ -93,12 +91,10 @@ class Metrics:
             f"expense_tracker_uptime_seconds {snapshot['uptime_seconds']}",
             "# HELP expense_tracker_auth_failures_total Unauthorized MCP requests.",
             "# TYPE expense_tracker_auth_failures_total counter",
-            f"expense_tracker_auth_failures_total "
-            f"{snapshot['auth_failures_total']}",
+            f"expense_tracker_auth_failures_total {snapshot['auth_failures_total']}",
             "# HELP expense_tracker_rate_limited_total Rate-limited requests.",
             "# TYPE expense_tracker_rate_limited_total counter",
-            f"expense_tracker_rate_limited_total "
-            f"{snapshot['rate_limited_total']}",
+            f"expense_tracker_rate_limited_total {snapshot['rate_limited_total']}",
             "# HELP expense_tracker_unhandled_errors_total Unhandled requests.",
             "# TYPE expense_tracker_unhandled_errors_total counter",
             f"expense_tracker_unhandled_errors_total "
@@ -119,8 +115,7 @@ class Metrics:
             )
         for kind, count in snapshot["tool_error_kinds"].items():
             lines.append(
-                f'expense_tracker_tool_errors_by_kind_total{{kind="{kind}"}} '
-                f"{count}"
+                f'expense_tracker_tool_errors_by_kind_total{{kind="{kind}"}} {count}'
             )
         return "\n".join(lines) + "\n"
 

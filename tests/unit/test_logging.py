@@ -162,6 +162,7 @@ def test_json_formatter_redacts_exception_text() -> None:
     assert "super-secret-token" not in payload["exception"]
     assert "[REDACTED]" in payload["exception"]
 
+
 def test_dsn_credentials_are_redacted_from_text() -> None:
     text = (
         "connect postgresql://expense:supersecret@db.example/x "

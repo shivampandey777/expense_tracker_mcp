@@ -51,9 +51,7 @@ _REDACTION_PATTERNS = (
     ),
     (
         # DSNs or URLs that embed credentials, e.g. postgresql://user:pass@host.
-        re.compile(
-            r"(?i)([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@"
-        ),
+        re.compile(r"(?i)([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@"),
         r"\1[REDACTED]@",
     ),
     (

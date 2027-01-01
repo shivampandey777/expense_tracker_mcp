@@ -91,9 +91,7 @@ def _auth_error_payload(
     }
 
 
-def _auth_response_start(
-    message: Message, body: bytes, *, request_id: str
-) -> Message:
+def _auth_response_start(message: Message, body: bytes, *, request_id: str) -> Message:
     headers = [
         (key, value)
         for key, value in message.get("headers", [])
@@ -309,23 +307,23 @@ class RequestObservabilityMiddleware:
         else:
             safe_request_id = html.escape(request_id)
             body = (
-                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-                "<meta name=\"viewport\" "
-                "content=\"width=device-width, initial-scale=1\">"
+                '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                '<meta name="viewport" '
+                'content="width=device-width, initial-scale=1">'
                 "<title>Something went wrong — Expense Tracker MCP</title>"
-                "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/logo.svg\">"
-                "<link rel=\"stylesheet\" href=\"/static/site.css\"></head>"
-                "<body class=\"error-page\"><main class=\"error-card\">"
-                "<img src=\"/logo.svg\" alt=\"Expense Tracker MCP\" width=\"72\" "
-                "height=\"72\"><h1>Something went wrong</h1>"
+                '<link rel="icon" type="image/svg+xml" href="/logo.svg">'
+                '<link rel="stylesheet" href="/static/site.css"></head>'
+                '<body class="error-page"><main class="error-card">'
+                '<img src="/logo.svg" alt="Expense Tracker MCP" width="72" '
+                'height="72"><h1>Something went wrong</h1>'
                 "<p>Expense Tracker MCP hit an unexpected server error. Please "
                 "retry in a few seconds. If it keeps happening, reconnect the "
                 "connector and open the troubleshooting page.</p>"
-                f"<p class=\"micro-copy\">Reference: {safe_request_id}</p>"
-                "<div class=\"error-actions\">"
-                "<a class=\"btn btn-primary\" href=\"/troubleshoot\">"
+                f'<p class="micro-copy">Reference: {safe_request_id}</p>'
+                '<div class="error-actions">'
+                '<a class="btn btn-primary" href="/troubleshoot">'
                 "Troubleshooting steps</a>"
-                "<a class=\"btn btn-outline\" href=\"/\">Back to home</a>"
+                '<a class="btn btn-outline" href="/">Back to home</a>'
                 "</div></main></body></html>"
             ).encode()
             content_type = "text/html; charset=utf-8"

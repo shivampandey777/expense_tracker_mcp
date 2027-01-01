@@ -93,9 +93,7 @@ def test_unhandled_json_error_is_actionable_and_redacted(
         logging.ERROR, logger="expense_tracker_mcp.observability.middleware"
     )
     with TestClient(app, raise_server_exceptions=False) as client:
-        response = client.get(
-            "/api/boom", headers={"X-Request-ID": "req-api-boom"}
-        )
+        response = client.get("/api/boom", headers={"X-Request-ID": "req-api-boom"})
     assert response.status_code == 500
     assert response.headers["x-request-id"] == "req-api-boom"
     payload = response.json()
@@ -168,8 +166,7 @@ def test_metrics_snapshot_and_prometheus_output() -> None:
     prometheus = metrics.prometheus()
     assert "expense_tracker_requests_total 2" in prometheus
     assert (
-        'expense_tracker_responses_by_class_total{status_class="4xx"} 1'
-        in prometheus
+        'expense_tracker_responses_by_class_total{status_class="4xx"} 1' in prometheus
     )
     assert 'expense_tracker_requests_by_group_total{group="mcp"} 1' in prometheus
     assert 'expense_tracker_tool_errors_by_kind_total{kind="domain"} 1' in prometheus
@@ -226,4 +223,3 @@ def test_tool_errors_uses_active_request_id_context() -> None:
     finally:
         reset_request_id(token)
     assert get_request_id() is None
-

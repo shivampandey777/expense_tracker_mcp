@@ -68,8 +68,7 @@ def tool_errors() -> Iterator[None]:
         raise ToolError(
             "Expense Tracker hit an unexpected error while processing this "
             "request. Please retry. If it keeps happening, reconnect the "
-            "Expense Tracker connector and start a new chat."
-            + _error_reference()
+            "Expense Tracker connector and start a new chat." + _error_reference()
         ) from None
 
 
