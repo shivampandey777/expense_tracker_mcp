@@ -28,3 +28,15 @@ Wrangler prints the Worker URL and registers the `*/5 * * * *` cron trigger. Ver
 - Worker: `expense-tracker-keepalive`
 - URL: `https://expense-tracker-keepalive.shivampandey777.workers.dev`
 - Cron trigger: `*/5 * * * *` (UTC)
+
+## Monitoring
+
+- Live logs: `npx wrangler@latest tail --format pretty` while a cron fires.
+- Cloudflare dashboard → Workers & Pages → `expense-tracker-keepalive` →
+  Observability/Logs shows scheduled invocations, subrequest counts, and errors.
+- The scheduled handler logs `keep-alive ping ok: HTTP 200 in ...ms` and throws
+  on non-2xx/timeout so failed pings appear as invocation errors in Cloudflare
+  analytics.
+- This Worker only keeps Render warm; request IDs, metrics, and failure hints
+  for the MCP service itself live at `/api/status`, `/metrics`, `/livez`,
+  `/healthz`, and `/troubleshoot` (see `docs/OBSERVABILITY.md`).
