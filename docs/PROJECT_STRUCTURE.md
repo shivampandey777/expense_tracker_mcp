@@ -18,6 +18,7 @@ expense_tracker_mcp/
 ├── docs/
 │   ├── PLAN.md                     # Research, architecture, phases, test plan, risks
 │   ├── PROJECT_STRUCTURE.md        # This file
+│   ├── OBSERVABILITY.md            # Request IDs, logs, metrics, error matrix, incident checklist
 │   ├── SECURITY.md                 # RLS, limits, privacy, key rotation, checklist
 │   └── adr/0001-free-stack.md      # Why Render + Neon + FastMCP + GitHub OAuth
 ├── scripts/
@@ -26,7 +27,7 @@ expense_tracker_mcp/
 │   ├── __init__.py                 # Package version
 │   ├── py.typed                    # PEP 561 typing marker
 │   ├── __main__.py                 # Entrypoint: `python -m expense_tracker_mcp`
-│   ├── app.py                      # FastMCP instance, auth wiring, ASGI app, /healthz, /logo.svg
+│   ├── app.py                      # FastMCP instance, auth wiring, ASGI app, /livez, /healthz, /api/status, /metrics, /logo.svg
 │   ├── branding.py                 # Embedded logo SVG and media type served at /logo.svg
 │   ├── config.py                   # Env-backed settings, validated at startup
 │   ├── auth/
@@ -59,7 +60,7 @@ expense_tracker_mcp/
 │   │   └── recurring.py            # Templates + idempotent due posting
 │   ├── tools/                      # Thin MCP boundary: typed args → service
 │   │   ├── __init__.py
-│   │   ├── common.py               # DomainError → ToolError translation
+│   │   ├── common.py               # Actionable ToolError translation (domain, database, unexpected, rate limits)
 │   │   ├── account.py              # whoami, get_profile, set_preferences
 │   │   ├── categories.py           # get_categories taxonomy catalog
 │   │   ├── expenses.py             # add/list/search/summary/trends/update/delete/export/delete-all
@@ -68,14 +69,17 @@ expense_tracker_mcp/
 │   │   └── recurring.py            # recurring templates + run-due tool
 │   ├── web/                        # Website + dashboard (outer layer like tools/)
 │   │   ├── __init__.py
-│   │   ├── routes.py               # /, /dashboard, OAuth login/callback/logout, JSON API, CSV
+│   │   ├── routes.py               # /, /dashboard, /troubleshoot, OAuth login/callback/logout, JSON API, CSV
 │   │   ├── session.py              # Signed cookie login state + dashboard sessions, CSRF
-│   │   ├── templates/              # landing.html, dashboard.html, error.html
-│   │   └── static/                 # site.css, landing.js, dashboard.js (no CDN)
+│   │   ├── templates/              # landing.html, dashboard.html, error.html, troubleshoot.html
+│   │   └── static/                 # site.css, landing.js, dashboard.js, troubleshoot.js (no CDN)
 │   │
 │   ├── observability/
 │   │   ├── __init__.py
-│   │   ├── logging.py              # JSON logs + token/query redaction
+│   │   ├── context.py              # Request-scoped contextvar for request IDs
+│   │   ├── logging.py              # JSON logs + token/query/DSN redaction, extra fields
+│   │   ├── metrics.py              # In-process counters + Prometheus text rendering
+│   │   ├── middleware.py           # Request IDs, structured request logs, safe errors, MCP 401/403 hints
 │   │   └── rate_limit.py           # Fixed-window IP middleware + per-user limiter
 │   └── db/
 │       ├── __init__.py
@@ -84,7 +88,7 @@ expense_tracker_mcp/
 │       ├── models.py               # SQLAlchemy models (users, preferences, expenses, incomes, budgets, recurring)
 │       └── migrations/             # Alembic env, script template, versions
 ├── tests/
-│   ├── unit/                       # Settings, identity, money, dates, categories, cursors, log redaction
+│   ├── unit/                       # Settings, identity, money, dates, categories, cursors, log redaction, observability middleware/tool errors
 │   ├── integration/                # Real Postgres: users, prefs, expenses, aggregates, RLS, OAuth store, migrations
 │   ├── auth/                       # Live OAuth flow (dev), GitHubProvider wiring, guards
 │   ├── protocol/                   # MCP lifecycle, schemas, validation, pagination, isolation, export/delete-all, limits, income/web dashboard flows

@@ -172,3 +172,41 @@ async def test_github_identity_from_access_token_parses_user(
         "tok", provider_name="github"
     )
     assert identity == UserIdentity(provider="github", subject="12345", login="octocat")
+
+
+async def test_github_identity_retries_transient_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = 0
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self) -> dict[str, object]:
+            return {"id": 9, "login": "retried"}
+
+    class FakeClient:
+        async def __aenter__(self) -> FakeClient:
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def get(self, url: str, headers: dict[str, str]) -> FakeResponse:
+            nonlocal calls
+            calls += 1
+            assert url == "https://api.github.com/user"
+            if calls == 1:
+                raise routes.httpx.ConnectError("temporary network failure")
+            return FakeResponse()
+
+    async def no_sleep(_: float) -> None:
+        return None
+
+    monkeypatch.setattr(routes.httpx, "AsyncClient", lambda **_: FakeClient())
+    monkeypatch.setattr(routes.asyncio, "sleep", no_sleep)
+    identity = await routes._github_identity_from_access_token(
+        "tok", provider_name="github"
+    )
+    assert calls == 2
+    assert identity == UserIdentity(provider="github", subject="9", login="retried")

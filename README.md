@@ -78,6 +78,12 @@ Same flow as Android: add and connect on web/desktop first (or use the in-app ad
 - "export my food expenses as CSV"
 - "use USD from now on" (and "use INR" to switch back)
 
+### If Claude says the connector is not working
+
+- If Claude cannot call the connector at all, the request usually never reaches the server (client-side cached auth or connector disabled for the chat). Open the live troubleshooting guide at **https://expense-tracker-mcp-r84n.onrender.com/troubleshoot**.
+- Reconnect the connector with the exact URL `https://expense-tracker-mcp-r84n.onrender.com/mcp` (it must end in `/mcp`), approve GitHub sign-in, then start a new chat with the connector enabled.
+- Server-side failures now include a reference ID (`X-Request-ID`) plus a plain-language hint. Share that reference when reporting an issue so it can be found in Render logs. See [Reliability, Observability, and Error Handling](docs/OBSERVABILITY.md).
+
 ### Use it on several devices at once
 
 Phone, desktop, web, and Claude Code CLI can all be connected at the same time. Each client opens its own MCP session, and they all share the same account data for the GitHub user you signed in with (different GitHub users stay isolated). The per-user limit of 60 tool calls per minute is shared across your devices, and if the free Render server is asleep, the first request wakes it in about a minute.
@@ -125,7 +131,11 @@ If port 8000 is taken, change both `PORT` and `BASE_URL` in `.env` and pass the 
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /healthz` | Public liveness + database connectivity check |
+| `GET /livez` | Public static liveness probe (no database query) |
+| `GET /healthz` | Public readiness check (database connectivity, 5s timeout) |
+| `GET /api/status` | Public service status, connector URL, and aggregate metrics snapshot |
+| `GET /metrics` | Prometheus text metrics (requests, auth failures, rate limits, tool errors, uptime) |
+| `GET /troubleshoot` | Connection troubleshooting guide with live status panel |
 | `POST /mcp` | Protected Streamable HTTP MCP endpoint (Bearer token required) |
 | `/.well-known/oauth-protected-resource/mcp` | Protected Resource Metadata |
 | `/.well-known/oauth-authorization-server` | OAuth authorization server metadata |
@@ -162,8 +172,8 @@ Every tool derives the caller from the verified token; tool arguments never incl
 
 ### Privacy, limits, and security
 
-- Per-IP HTTP limit (120/min, `/healthz` exempt) and per-user tool-call limit (60/min), plus a 10,000-expense quota and 5,000-row export cap. Limits are configurable via `.env.example`.
-- JSON structured logs with redaction of bearer tokens, OAuth codes/secrets, GitHub tokens, and JWTs; access logs strip query strings.
+- Per-IP HTTP limit (120/min, `/healthz`, `/livez`, and `/logo.svg` exempt) and per-user tool-call limit (60/min), plus a 10,000-expense quota and 5,000-row export cap. Limits are configurable via `.env.example`.
+- JSON structured logs with redaction of bearer tokens, OAuth codes/secrets/passwords, GitHub tokens, JWTs, and database-URL credentials; access logs strip query strings. Every response carries an `X-Request-ID`; errors include the same reference ID plus an actionable hint (reconnect, wait/retry, or which field to fix). Details: [Reliability, Observability, and Error Handling](docs/OBSERVABILITY.md).
 - Neon Free has only a 6-hour restore window — use `export_expenses` for your own backup.
 - No email scope, no message/amount content in logs; `delete_all_my_data` clears expenses and preferences.
 - Full controls, key-rotation procedures, checklist, and measured free-tier usage: [Security, Privacy, and Operations](docs/SECURITY.md).

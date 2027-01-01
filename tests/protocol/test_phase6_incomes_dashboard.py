@@ -344,7 +344,11 @@ async def test_landing_page_public_assets_and_auth_guards(
 
         overview = await client.get("/api/dashboard/overview")
         assert overview.status_code == 401
-        assert overview.json() == {"error": "Not authenticated"}
+        overview_error = overview.json()
+        assert overview_error["error"] == "Not authenticated"
+        assert overview_error["code"] == "not_authenticated"
+        assert "reconnect" in overview_error["hint"].lower()
+        assert overview_error["request_id"] == overview.headers["x-request-id"]
 
         quick = await client.post(
             "/api/dashboard/transactions",

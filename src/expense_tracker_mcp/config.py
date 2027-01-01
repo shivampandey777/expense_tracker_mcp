@@ -106,6 +106,7 @@ class Settings(BaseSettings):
     max_expenses_per_user: int = 10000
     max_incomes_per_user: int = 10000
     max_export_rows: int = 5000
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     database_url: SecretStr
 
@@ -125,6 +126,18 @@ class Settings(BaseSettings):
     # Local-only development OAuth identity (used when auth_mode == "dev")
     dev_user_subject: str = "dev-user-1"
     dev_user_login: str = "dev-user"
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _validate_log_level(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().upper()
+            if normalized in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+                return normalized
+            raise ValueError(
+                "LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL"
+            )
+        return value
 
     @field_validator("base_url")
     @classmethod
