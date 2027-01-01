@@ -5,7 +5,8 @@ All notable changes to Expense Tracker MCP are documented here.
 ## [Unreleased]
 
 ### Added
-- Scheduled GitHub Actions keep-alive workflow (`.github/workflows/keep-alive.yml`) that pings the static `/logo.svg` route every 10 minutes so the Render Free instance stays warm while Neon stays scale-to-zero; includes manual `workflow_dispatch`.
+- Cloudflare Worker Cron Trigger (`cloudflare/keep-alive/`) that pings the static `/logo.svg` route every 5 minutes so the Render Free instance stays warm while Neon stays scale-to-zero; keeps `KEEP_ALIVE_URL` configurable in `wrangler.toml` and logs ping status for Workers Logs.
+- Scheduled GitHub Actions keep-alive workflow (`.github/workflows/keep-alive.yml`) that pings the static `/logo.svg` route every 10 minutes as a secondary backup; includes manual `workflow_dispatch`.
 
 ## [1.2.0] - 2026-12-28
 

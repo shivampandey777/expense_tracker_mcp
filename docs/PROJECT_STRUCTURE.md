@@ -11,6 +11,8 @@ expense_tracker_mcp/
 │   └── pull_request_template.md    # Test evidence + security + review checklist
 ├── assets/
 │   └── logo.svg                    # Project logo (README hero + live /logo.svg route)
+├── cloudflare/
+│   └── keep-alive/                 # Cloudflare Worker Cron Trigger pinging /logo.svg every 5 min
 ├── deploy/
 │   └── README.md                   # Render/Neon/GitHub OAuth setup checklist (personal accounts)
 ├── docs/
