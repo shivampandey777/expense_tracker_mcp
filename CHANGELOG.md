@@ -2,11 +2,16 @@
 
 All notable changes to Expense Tracker MCP are documented here.
 
-## [Unreleased]
+## [1.3.0] - 2027-01-01
 
 ### Added
 - Cloudflare Worker Cron Trigger (`cloudflare/keep-alive/`) that pings the static `/logo.svg` route every 5 minutes so the Render Free instance stays warm while Neon stays scale-to-zero; keeps `KEEP_ALIVE_URL` configurable in `wrangler.toml` and logs ping status for Workers Logs.
 - Scheduled GitHub Actions keep-alive workflow (`.github/workflows/keep-alive.yml`) that pings the static `/logo.svg` route every 10 minutes as a secondary backup; includes manual `workflow_dispatch`.
+- Reliability and observability layer: request correlation IDs (`X-Request-ID`) on every response, structured JSON request/error logs with credential and DSN redaction, in-process Prometheus metrics at `/metrics`, status metadata at `/api/status`, static `/livez`, `LOG_LEVEL` config, and database timeout/pool hardening.
+- Actionable error handling: MCP 401/403 responses return JSON with `error`, `hint`, `connector_url`, `troubleshooting_url`, and `request_id` while preserving `WWW-Authenticate`; rate-limit, dashboard API, database, and unexpected failures include retry/reconnect guidance and reference IDs.
+- Public `/troubleshoot` page with live status checks and step-by-step client-side recovery guidance; linked from the landing page and error pages.
+- Single retry for transient GitHub profile lookup failures during dashboard login.
+- Operations guide: `docs/OBSERVABILITY.md` covering endpoints, log events, metrics, error matrix, and incident checklist; 254 tests passing (unit/protocol/integration).
 
 ## [1.2.0] - 2026-12-28
 

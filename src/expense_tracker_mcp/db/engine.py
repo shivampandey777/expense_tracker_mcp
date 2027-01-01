@@ -19,6 +19,12 @@ def create_database_engine(settings: Settings) -> AsyncEngine:
         pool_size=5,
         max_overflow=5,
         pool_recycle=1800,
+        pool_timeout=10,
+        connect_args={
+            "timeout": 10,
+            "command_timeout": 20,
+            "server_settings": {"application_name": "expense_tracker_mcp"},
+        },
     )
 
 

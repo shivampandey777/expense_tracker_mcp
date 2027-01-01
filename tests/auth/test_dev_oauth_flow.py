@@ -33,7 +33,11 @@ async def test_healthz_is_public(dev_server: LiveServer) -> None:
     async with httpx.AsyncClient() as client:
         response = await client.get(f"{dev_server.base_url}/healthz")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert payload["service"] == "Expense Tracker MCP"
+    assert payload["version"]
+    assert payload["request_id"] == response.headers["x-request-id"]
 
 
 async def test_mcp_requires_auth_and_advertises_oauth_metadata(

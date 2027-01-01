@@ -10,10 +10,16 @@ from .observability.logging import configure_logging
 
 
 def main() -> None:
-    configure_logging()
     settings = Settings()  # type: ignore[call-arg]
+    configure_logging(settings.log_level)
     app = create_http_app(settings)
-    uvicorn.run(app, host=settings.host, port=settings.port)
+    uvicorn.run(
+        app,
+        host=settings.host,
+        port=settings.port,
+        log_config=None,
+        access_log=False,
+    )
 
 
 if __name__ == "__main__":

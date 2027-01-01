@@ -1,6 +1,6 @@
 # Security, Privacy, and Operations
 
-- **Status:** Phase 3 hardening implemented (2026-12-25); website, dashboard, and income tracking added in Phase 6 (2026-12-28)
+- **Status:** Phase 3 hardening implemented (2026-12-25); website, dashboard, and income tracking added in Phase 6 (2026-12-28); reliability/observability layer added in Phase 7 (2027-01-01)
 - **Scope:** deployed service `https://expense-tracker-mcp-r84n.onrender.com` (MCP at `/mcp`, website at `/`, dashboard at `/dashboard`)
 
 ## 1. Tenant isolation
